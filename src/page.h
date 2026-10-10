@@ -34,9 +34,10 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
 .prog{margin-top:10px;font-size:13px;padding:9px;border-radius:8px;background:var(--bg);display:none}
 .prog.on{display:block}.prog:before{content:"⏳ "}
 .chk{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--ink);font-size:14px}.chk input{width:auto;margin:0}
+.badge.upd{cursor:pointer;color:var(--acc);border-color:var(--acc)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--mut)}.dot.g{background:var(--ok)}.dot.r{background:var(--err)}.dot.y{background:var(--warn)}
 </style></head><body><div class="wrap">
-<h1>Bambutton <span class="badge" id="ver"></span><button class="lang" id="langBtn" onclick="toggleLang()">EN</button></h1>
+<h1>Bambutton <span class="badge" id="ver"></span><span class="badge upd hide" id="updBadge" onclick="openUpdate()"></span><button class="lang" id="langBtn" onclick="toggleLang()">EN</button></h1>
 <p class="sub" id="lead" data-t="lead_loading">Wird geladen …</p>
 <div id="offline" class="msg err" data-t="offline">Keine Antwort vom Board. Ist dein Gerät noch mit dem richtigen WLAN verbunden?</div>
 
@@ -93,6 +94,9 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
   <div class="row"><select id="p1"><option value="0" data-t="optNoPrinter">— kein Drucker —</option></select><button class="sec icon" onclick="ident(1)">&#128294;</button></div>
   <label data-t="lIdle">LED im Ruhezustand</label>
   <select id="idleLed"><option value="0" data-t="optIdle0">folgt dem Kammerlicht</option><option value="1" data-t="optIdle1">immer an</option><option value="2" data-t="optIdle2">immer aus</option></select>
+  <label data-t="lCali">Kalibrier-Anzeige</label>
+  <select id="caliMode"><option value="1" data-t="optCali1">laufende und erzwungene Kalibrierungen</option><option value="2" data-t="optCali2">auch „Auto“ und Schwingungskompensation</option><option value="0" data-t="optCali0">aus</option></select>
+  <small data-t="hintCali">Platte räumen und danach Kalibrierung: 3× schnell, 1× kurz. Freigegeben oder Kalibrierung läuft: langsames Auf- und Abfaden. „Erzwungen“ heißt im nächsten Job auf „Ein“ gestellt; „Auto“ überlässt dem Drucker, ob er kalibriert. Die Vorschau braucht Leserechte des API-Keys auf die Warteschlange.</small>
   <button onclick="saveAll('m3')" data-t="bSave">Speichern</button>
   <div id="m3" class="msg"></div>
   <small data-t="hintIdent">Die Taschenlampe lässt den passenden Knopf kurz blinken. Speichern übernimmt auch Adresse, Key und Intervall aus Schritt 2.</small>
@@ -108,7 +112,7 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
 </div>
 
 <div class="card">
-  <details>
+  <details id="advDetails">
     <summary data-t="s5">5 · Erweitert &amp; Firmware</summary>
     <label data-t="lTx">WLAN-Sendeleistung</label>
     <select id="txPower"><option value="34" data-t="optTx34">8,5 dBm – empfohlen für ESP32-C3 Super Mini</option><option value="44">11 dBm</option><option value="52">13 dBm</option><option value="60">15 dBm</option><option value="68">17 dBm</option><option value="78" data-t="optTx78">19,5 dBm – Maximum</option><option value="20">5 dBm</option></select>
@@ -121,6 +125,10 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
     <button onclick="saveAll('m5')" data-t="bSaveSettings">Einstellungen speichern</button>
     <button class="sec" onclick="portal()" data-t="bPortal">Setup-Netz für 10 Minuten öffnen</button>
     <div id="m5" class="msg"></div>
+    <label data-t="lOnline">Online-Update von GitHub</label>
+    <div id="updInfo" class="msg on"></div>
+    <button id="updBtn" onclick="updAction()" data-t="bUpdCheck">Nach Updates suchen</button>
+    <small data-t="hintOnline">Holt die neueste Firmware direkt von der Bambutton-Seite auf GitHub. Installiert wird nur eine Datei, deren Prüfsumme stimmt; Einstellungen bleiben erhalten. Das Board sucht außerdem einmal am Tag von selbst und zeigt oben einen Hinweis, installiert aber nie ohne Klick.</small>
     <label data-t="lFw">Neue firmware.bin</label>
     <input id="fw" type="file" accept=".bin">
     <button class="sec" onclick="ota()" data-t="bOta">Hochladen &amp; neu starten</button>
@@ -142,6 +150,9 @@ bLoad:'Verbindung testen & Drucker laden',chkApi:'Bambuddy-Abfrage aktiv',lPoll:
 hintApi:'Zum Eingrenzen von Störungen abschaltbar: Das Board bleibt im WLAN erreichbar, fragt aber keine Druckerdaten ab.',
 s3:'3 · Knöpfe zuordnen',lBtnA:'Knopf A',lBtnB:'Knopf B',optNoPrinter:'— kein Drucker —',lIdle:'LED im Ruhezustand',
 optIdle0:'folgt dem Kammerlicht',optIdle1:'immer an',optIdle2:'immer aus',bSave:'Speichern',
+lCali:'Kalibrier-Anzeige',optCali1:'laufende und erzwungene Kalibrierungen',optCali2:'auch „Auto“ und Schwingungskompensation',optCali0:'aus',
+hintCali:'Platte räumen und danach Kalibrierung: 3× schnell, 1× kurz. Freigegeben oder Kalibrierung läuft: langsames Auf- und Abfaden. „Erzwungen“ heißt im nächsten Job auf „Ein“ gestellt; „Auto“ überlässt dem Drucker, ob er kalibriert. Die Vorschau braucht Leserechte des API-Keys auf die Warteschlange.',
+st_cali:'Kalibrierung: %1',st_caliGeneric:'Kalibrierung läuft',st_released:'freigegeben, Kalibrierung folgt',st_caliAhead:'danach Kalibrierung (%1)',r_queue:'Warteschlange',
 hintIdent:'Die Taschenlampe lässt den passenden Knopf kurz blinken. Speichern übernimmt auch Adresse, Key und Intervall aus Schritt 2.',
 s4:'4 · Status & Diagnose',bTestA:'Knopf A jetzt testen (Platte freigeben)',bTestB:'Knopf B jetzt testen (Platte freigeben)',
 hintTest:'Der Test löst denselben Aufruf aus wie ein Tastendruck und zeigt Bambuddys Antwort im Klartext. „Nichts zu räumen“ heißt: Verbindung OK, aber kein Druck wartet auf die Freigabe.',
@@ -151,7 +162,7 @@ lApPass:'Passwort für das Setup-Netz „Bambutton-Setup“',pApPass:'leer = off
 bSaveSettings:'Einstellungen speichern',bPortal:'Setup-Netz für 10 Minuten öffnen',
 lApTimeout:'Setup-Netz ohne Heimnetz automatisch schließen nach',optNever:'nie',
 hintApTimeout:'Gilt, wenn das Heimnetz nicht erreichbar ist. Wieder öffnen: einen Knopf 5 Sekunden halten, Knopf A beim Einschalten, hier per Schaltfläche oder per USB über die Flash-Seite. Bei bestehender Heimnetz-Verbindung schließt es ohnehin nach 90 s.',
-r_apTimedOut:'geschlossen (Zeit abgelaufen) – Knopf 5 s halten zum Öffnen',lFw:'Neue firmware.bin',bOta:'Hochladen & neu starten',bReboot:'Nur neu starten',
+r_apTimedOut:'geschlossen (Zeit abgelaufen) – Knopf 5 s halten zum Öffnen',lOnline:'Online-Update von GitHub',bUpdCheck:'Nach Updates suchen',bUpdInstall:'Jetzt auf v%1 aktualisieren',hintOnline:'Holt die neueste Firmware direkt von der Bambutton-Seite auf GitHub. Installiert wird nur eine Datei, deren Prüfsumme stimmt; Einstellungen bleiben erhalten. Das Board sucht außerdem einmal am Tag von selbst und zeigt oben einen Hinweis, installiert aber nie ohne Klick.',u_idle:'Installiert: v%1. Noch nicht nach Updates gesucht.',u_checking:'Suche nach Updates …',u_current:'v%1 ist aktuell (geprüft vor %2).',u_available:'Neue Version v%1 verfügbar (installiert: v%2, Build %3).',u_downloading:'Lade v%1 … %2 % – nicht ausschalten.',u_done:'v%1 installiert – das Board startet neu. Seite in etwa 20 Sekunden neu laden.',u_failed:'Update fehlgeschlagen: %1',u_arm:'Installiert v%1 und startet neu',badgeUpd:'Update v%1',lFw:'Neue firmware.bin',bOta:'Hochladen & neu starten',bReboot:'Nur neu starten',
 m_scan:'Suche Netzwerke …',m_scanFail:'Suche fehlgeschlagen – bitte noch einmal auf ↻ tippen.',m_scanOk:'%1 Netzwerke gefunden (nur 2,4 GHz sichtbar).',
 m_scanTesting:'Während eines Verbindungsversuchs wird nicht gesucht.',m_noBoard:'Keine Antwort vom Board.',m_pickSsid:'Bitte ein WLAN auswählen oder eintragen.',
 m_connecting:'Verbinde mit „%1“ …',m_wait:'Warte auf das Board … (die Verbindung zum Setup-Netz kann kurz aussetzen, bitte warten)',
@@ -185,6 +196,9 @@ bLoad:'Test connection & load printers',chkApi:'Bambuddy polling active',lPoll:'
 hintApi:'Can be switched off to isolate problems: the board stays reachable on Wi-Fi but does not poll printer data.',
 s3:'3 · Assign buttons',lBtnA:'Button A',lBtnB:'Button B',optNoPrinter:'— no printer —',lIdle:'LED when idle',
 optIdle0:'follows the chamber light',optIdle1:'always on',optIdle2:'always off',bSave:'Save',
+lCali:'Calibration display',optCali1:'running and forced calibrations',optCali2:'also “auto” and vibration compensation',optCali0:'off',
+hintCali:'Plate to clear and a calibration next: 3 quick flashes, 1 short. Released or calibrating: slow fade up and down. “Forced” means set to “On” in the next job; “auto” leaves it to the printer whether it calibrates. The preview needs the API key to be allowed to read the queue.',
+st_cali:'calibrating: %1',st_caliGeneric:'calibrating',st_released:'released, calibration next',st_caliAhead:'then calibration (%1)',r_queue:'Queue',
 hintIdent:'The flashlight makes the matching button blink briefly. Saving also stores address, key and interval from step 2.',
 s4:'4 · Status & diagnostics',bTestA:'Test button A now (clear plate)',bTestB:'Test button B now (clear plate)',
 hintTest:'The test fires the same call as a real button press and shows Bambuddy’s answer in plain text. “Nothing to clear” means: connection OK, but no print is waiting to be acknowledged.',
@@ -194,7 +208,7 @@ lApPass:'Password for the setup network “Bambutton-Setup”',pApPass:'empty = 
 bSaveSettings:'Save settings',bPortal:'Open setup network for 10 minutes',
 lApTimeout:'Close the setup network automatically after (without home network)',optNever:'never',
 hintApTimeout:'Applies while the home network is unreachable. To reopen: hold a button for 5 seconds, hold button A while powering on, use the button here, or use USB via the flash page. With the home network connected it closes after 90 s anyway.',
-r_apTimedOut:'closed (timed out) – hold a button 5 s to reopen',lFw:'New firmware.bin',bOta:'Upload & restart',bReboot:'Restart only',
+r_apTimedOut:'closed (timed out) – hold a button 5 s to reopen',lOnline:'Online update from GitHub',bUpdCheck:'Check for updates',bUpdInstall:'Update to v%1 now',hintOnline:'Fetches the newest firmware straight from the Bambutton page on GitHub. Only a file whose checksum matches is installed; settings are kept. The board also checks once a day on its own and shows a hint at the top, but never installs without a click.',u_idle:'Installed: v%1. Not checked for updates yet.',u_checking:'Checking for updates …',u_current:'v%1 is up to date (checked %2 ago).',u_available:'New version v%1 available (installed: v%2, build %3).',u_downloading:'Downloading v%1 … %2 % – do not power off.',u_done:'v%1 installed – the board is restarting. Reload the page in about 20 seconds.',u_failed:'Update failed: %1',u_arm:'Installs v%1 and restarts',badgeUpd:'Update v%1',lFw:'New firmware.bin',bOta:'Upload & restart',bReboot:'Restart only',
 m_scan:'Scanning for networks …',m_scanFail:'Scan failed – please tap ↻ again.',m_scanOk:'%1 networks found (only 2.4 GHz visible).',
 m_scanTesting:'No scanning while a connection attempt is running.',m_noBoard:'No answer from the board.',m_pickSsid:'Please choose or enter a network.',
 m_connecting:'Connecting to “%1” …',m_wait:'Waiting for the board … (the setup network may drop for a moment, please wait)',
@@ -237,7 +251,7 @@ function fmtS(s){s=Math.round(s);if(s<90)return s+' s';var m=Math.round(s/60);if
 function q(r){return r>=-55?(L==='de'?'sehr gut':'excellent'):r>=-67?(L==='de'?'gut':'good'):r>=-75?(L==='de'?'mittel':'fair'):r>=-85?(L==='de'?'schwach':'weak'):(L==='de'?'sehr schwach':'very weak')}
 function prog(t){var p=$('prog');p.textContent=t;p.className='prog'+(t?' on':'')}
 var dirty={},S=null,init=false,fails=0,armed={},doneShown=0,lastScan=null;
-['host','key','apiOn','p0','p1','pollMs','idleLed','txPower','apPass','apTimeout','hostname','ssid','ssidm','pw'].forEach(function(i){
+['host','key','apiOn','p0','p1','pollMs','idleLed','caliMode','txPower','apPass','apTimeout','hostname','ssid','ssidm','pw'].forEach(function(i){
   ['input','change'].forEach(function(ev){$(i).addEventListener(ev,function(){dirty[i]=1})})});
 function setIf(id,v){if(dirty[id]||document.activeElement===$(id))return;var e=$(id);if(e.type==='checkbox')e.checked=!!v;else e.value=v}
 function arm(key,text,fn){if(armed[key]&&Date.now()-armed[key]<8000){armed[key]=0;fn();return}armed[key]=Date.now();msg('m1','warn',T('m_arm',text))}
@@ -342,10 +356,10 @@ function saveAll(m){
   msg(m,'',T('m_saving'));
   var b={key:$('key').value,apiEnabled:$('apiOn').checked,
          p0:parseInt($('p0').value||'0'),p1:parseInt($('p1').value||'0'),pollMs:parseInt($('pollMs').value),
-         idleLed:parseInt($('idleLed').value),txPower:parseInt($('txPower').value),apTimeout:parseInt($('apTimeout').value)};
+         idleLed:parseInt($('idleLed').value),caliMode:parseInt($('caliMode').value),txPower:parseInt($('txPower').value),apTimeout:parseInt($('apTimeout').value)};
   if(dirty.host)b.host=$('host').value.trim();
   if(dirty.apPass)b.apPass=$('apPass').value;
-  P('/api/save',b).then(function(d){if(d.ok){msg(m,'ok',T('m_saved'));['host','key','apiOn','p0','p1','pollMs','idleLed','txPower','apPass','apTimeout'].forEach(function(k){delete dirty[k]});refresh()}else msg(m,'err',d.error||'?')})
+  P('/api/save',b).then(function(d){if(d.ok){msg(m,'ok',T('m_saved'));['host','key','apiOn','p0','p1','pollMs','idleLed','caliMode','txPower','apPass','apTimeout'].forEach(function(k){delete dirty[k]});refresh()}else msg(m,'err',d.error||'?')})
    .catch(function(){msg(m,'err',T('m_saveErr'))});
 }
 function ident(i){fetch('/api/identify?i='+i,{method:'POST'}).catch(function(){})}
@@ -361,6 +375,39 @@ function testClear(i){
     },0);
   }).catch(function(){msg('m4','err',T('m_noBoard'))});
 }
+var U=null,updTimer=0;
+function openUpdate(){var a=$('advDetails');a.open=true;$('updInfo').scrollIntoView({behavior:'smooth',block:'center'})}
+function renderUpdate(u){
+  if(!u)return;U=u;
+  var b=$('updBtn'),i=$('updInfo'),t,c='';
+  if(u.state==='checking'){t=T('u_checking')}
+  else if(u.state==='downloading'){t=T('u_downloading',u.latest,u.size?Math.floor(u.got*100/u.size):0)}
+  else if(u.state==='done'){t=T('u_done',u.latest);c='ok'}
+  else if(u.state==='failed'){t=T('u_failed',u.error);c='err'}
+  else if(u.state==='available'||u.newer){t=T('u_available',u.latest,u.installed,u.commit||'?');c='warn'}
+  else if(u.state==='current'){t=T('u_current',u.installed,fmtS(u.checkedAgo))}
+  else t=T('u_idle',u.installed);
+  var armLive=armed.upd&&Date.now()-armed.upd<8000&&u.newer&&u.state!=='downloading'&&u.state!=='done';
+  if(!u.newer||u.state==='downloading'||u.state==='done')armed.upd=0;
+  if(!armLive){i.className='msg on '+c;i.textContent=t}
+  var avail=u.newer&&u.state!=='downloading'&&u.state!=='done';
+  b.textContent=avail?T('bUpdInstall',u.latest):T('bUpdCheck');
+  b.className=avail?'':'sec';
+  b.disabled=u.busy||u.state==='downloading'||u.state==='done';
+  var bd=$('updBadge');
+  if(u.newer&&u.state!=='done'){bd.textContent=T('badgeUpd',u.latest);bd.classList.remove('hide')}else bd.classList.add('hide');
+  if((u.busy||u.state==='checking'||u.state==='downloading')&&!updTimer)updTimer=setTimeout(pollUpdate,1000);
+}
+function pollUpdate(){updTimer=0;J('/api/update').then(renderUpdate).catch(function(){if(U&&U.state==='done')return;updTimer=setTimeout(pollUpdate,2000)})}
+function updAction(){
+  if(U&&U.newer&&U.state!=='downloading'){
+    if(!(armed.upd&&Date.now()-armed.upd<8000)){armed.upd=Date.now();var i=$('updInfo');i.className='msg on warn';i.textContent=T('m_arm',T('u_arm',U.latest));return}
+    armed.upd=0;
+    P('/api/update/install').then(function(d){if(!d.ok){var i=$('updInfo');i.className='msg on err';i.textContent=d.error;return}pollUpdate()}).catch(function(){pollUpdate()});
+    return;
+  }
+  P('/api/update/check').then(function(d){if(!d.ok){var i=$('updInfo');i.className='msg on err';i.textContent=d.error;return}pollUpdate()}).catch(function(){pollUpdate()});
+}
 function reboot(){fetch('/api/reboot',{method:'POST'}).catch(function(){});msg('m6','ok',T('m_reboot'))}
 function ota(){
   var f=$('fw').files[0];
@@ -374,6 +421,7 @@ function ota(){
 
 function render(d){
   $('ver').textContent='v'+d.version;
+  renderUpdate(d.update);
   var n=d.net,h='';
   if(n.sta)$('lead').textContent=T('lead_sta',n.ssid,n.ip,n.hostname);
   else if(n.hasWifi)$('lead').textContent=T('lead_down',n.ssid,n.phaseText)+(n.downSec?T('lead_downSince',fmtS(n.downSec)):'');
@@ -391,7 +439,7 @@ function render(d){
   // Phone came back after the setup sheet closed during the channel hop: show the result.
   if(n.ap&&n.sta&&!n.testing&&n.testDone&&n.testOk&&n.testSeq&&n.testSeq!==doneShown&&location.hostname===n.apIp&&$('done').classList.contains('hide'))showDone(n);
   setIf('host',d.host||'');setIf('apiOn',d.apiEnabled!==false);setIf('pollMs',String(d.pollMs));
-  setIf('idleLed',String(d.idleLed));setIf('txPower',String(n.txPower));setIf('apTimeout',String(n.apTimeoutMin));setIf('hostname',n.hostname||'');
+  setIf('idleLed',String(d.idleLed));if(d.caliMode!==undefined)setIf('caliMode',String(d.caliMode));setIf('txPower',String(n.txPower));setIf('apTimeout',String(n.apTimeoutMin));setIf('hostname',n.hostname||'');
   if(!dirty.key)$('key').placeholder=T(d.hasKey?'pKeySet':'pKey');
   if(!dirty.apPass)$('apPass').placeholder=T(d.apPassSet?'pApPassSet':'pApPass');
   if(!dirty.ssid&&n.ssid&&$('ssid').value===''&&$('ssid').options.length<=2){var o=document.createElement('option');o.value=n.ssid;o.textContent=n.ssid;$('ssid').insertBefore(o,$('ssid').children[1]);$('ssid').value=n.ssid}
@@ -403,12 +451,16 @@ function render(d){
       sel.value=String(s.printerId)}
     var t;
     if(s.printerId>0){t=T('st_printer',s.printerId)+' · '+(s.noLink?dot('r')+T('st_noLink'):(s.online?dot('g')+T('st_online'):dot('y')+T('st_offline')))+(s.state?' · '+esc(s.state):'')+' · '+(s.awaiting?'<b>'+T('st_await')+'</b>':T('st_ready'))+' · '+T('st_light',T(s.light?'on':'off'));
+      if(s.cali)t+='<br>'+dot('y')+(s.stage?T('st_cali',esc(s.stage)):T('st_caliGeneric'));
+      else if(s.caliReleased)t+='<br>'+dot('y')+T('st_released');
+      if(s.caliAhead)t+='<br><b>'+T('st_caliAhead',esc(s.caliWhat))+'</b>';
       if(s.error)t+='<br><span style="color:var(--err)">'+esc(s.error)+'</span>'}
     else t=T('st_none');
     h+=row(T('r_btn',i?'B':'A'),t);
   });
   var bb=d.apiEnabled===false?'<b>'+T('bb_off')+'</b>':(!d.host?T('bb_unconf'):(d.lastOkAgo<0?T('bb_none'):(d.lastOkAgo<30?dot('g')+T('bb_ok'):dot('r')+T('bb_last',fmtS(d.lastOkAgo)))));
   h+=row('Bambuddy',bb+(d.host?' · '+esc(d.host):''));
+  if(d.queueNote)h+=row(T('r_queue'),'<span style="color:var(--warn)">'+esc(d.queueNote)+'</span>');
   h+=row(T('r_polls'),T('r_pollsV',d.polls,d.errors));
   if(d.lastError)h+=row(T('r_lastErr'),'<span style="color:var(--err)">'+esc(d.lastError)+'</span>');
   if(d.lastClear)h+=row(T('r_lastClear'),esc(d.lastClear));

@@ -17,8 +17,19 @@ struct PrinterStatus {
   bool awaitingPlateClear = false;
   bool chamberLight = false;
   bool connected = false;
-  String state;              // IDLE / RUNNING / PAUSE / FINISH / FAILED / ...
+  String state;              // IDLE / PREPARE / RUNNING / PAUSE / FINISH / FAILED / ...
+  int stgCur = -1;           // Bambu stage number (-1 / 255 = none, 0 = printing)
+  String stgName;            // Bambuddy's human-readable stage name
   bool valid = false;
+};
+
+// Calibrations the next queued job on a printer will run at its start.
+struct NextJob {
+  bool found = false;        // a pending job that will start on its own exists
+  int id = 0;
+  // "on" = forced, "auto" = the printer decides (skips if done recently)
+  String bedLevelling, flowCali, nozzleOffsetCali;
+  bool vibrationCali = false;
 };
 
 class Bambuddy {
@@ -28,6 +39,9 @@ class Bambuddy {
   // … or the stored configuration.
   ApiResult getStatus(int printerId, PrinterStatus &out);
   ApiResult clearPlate(int printerId);
+  // First pending queue job for this printer in queue order, as Bambuddy's
+  // printer card shows it (manual-start and scheduled jobs skipped).
+  ApiResult getNextJob(int printerId, NextJob &out);
 
  private:
   // With streamDoc/filter set, a 2xx body is parsed straight from the socket

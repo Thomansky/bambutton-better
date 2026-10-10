@@ -4,16 +4,32 @@
 static const uint32_t SHORT_PRESS_MS = 1500;  // released within this: clear plate
 static const uint32_t LONG_PRESS_MS = 5000;   // held this long: open the setup network
 
+static const uint16_t FULL = 1023;            // 10-bit PWM
+static const uint32_t PWM_HZ = 5000;          // well above flicker, fine for a plain LED
+static const uint32_t BREATHE_MS = 3000;      // one fade up and down
+static const uint32_t CODE_MS = 2400;         // one "3 quick + 1 short" cycle
+
 void Station::begin(int idx, int ledPin, int buttonPin, int printerId_) {
   index = idx;
   _led = ledPin;
   _btn = buttonPin;
   printerId = printerId_;
   active = printerId > 0;
-  pinMode(_led, OUTPUT);
-  digitalWrite(_led, LOW);
+  // One LEDC channel per station (the C3 has six); the pin is routed to the
+  // PWM peripheral from here on, so only writeLevel() may drive it.
+  _channel = idx;
+  ledcSetup(_channel, PWM_HZ, 10);
+  ledcAttachPin(_led, _channel);
+  writeLevel(0);
   pinMode(_btn, INPUT_PULLDOWN);  // button pulls the pin to 3V3 when pressed
   _stable = (digitalRead(_btn) == HIGH);
+}
+
+void Station::writeLevel(uint16_t level) {
+  if (_channel < 0) return;
+  if ((int)level == _level) return;  // the LED runs every loop pass; skip no-op writes
+  _level = level;
+  ledcWrite(_channel, level);
 }
 
 void Station::pollButton() {
@@ -67,6 +83,27 @@ void Station::feedback(bool ok) {
   if (_fbUntil == 0) _fbUntil = 1;
 }
 
+// Slow fade up and down. A triangle wave squared approximates the eye's
+// response, so the light seems to swell evenly instead of jumping at the
+// bottom; a small floor keeps the LED from looking switched off.
+static uint16_t breathe(uint32_t now) {
+  uint32_t p = now % BREATHE_MS;
+  uint32_t half = BREATHE_MS / 2;
+  uint32_t tri = p < half ? p : BREATHE_MS - p;  // 0 .. half
+  uint32_t lin = tri * 1000UL / half;            // 0 .. 1000
+  uint32_t level = 20 + (lin * lin / 1000UL) * (FULL - 20) / 1000UL;
+  return (uint16_t)level;
+}
+
+// "3 quick flashes, pause, 1 short flash, long pause": distinct from every
+// regular blink, readable from across the room.
+static bool calibrationCode(uint32_t now) {
+  uint32_t p = now % CODE_MS;
+  if (p < 600) return (p / 120) % 2 == 0;  // on 0-120, 240-360, 480-600
+  if (p >= 1000 && p < 1090) return true;  // the short one
+  return false;
+}
+
 void Station::updateLed(uint32_t now) {
   if (_led < 0) return;
   bool on;
@@ -81,6 +118,11 @@ void Station::updateLed(uint32_t now) {
     on = ((now / 80) % 2) == 0;           // very fast: request in flight
   } else if (noLink) {
     on = (now % 2000) < 70;               // heartbeat blip: no connection
+  } else if (caliRunning || caliReleased) {
+    writeLevel(breathe(now));             // calibrating (or about to)
+    return;
+  } else if (awaiting && caliAhead) {
+    on = calibrationCode(now);            // plate to clear, then a calibration
   } else if (awaiting) {
     on = ((now / 400) % 2) == 0;          // slow blink: plate needs clearing
   } else if (idleMode == IDLE_ON) {
@@ -90,8 +132,5 @@ void Station::updateLed(uint32_t now) {
   } else {
     on = chamberLight;                    // follow the chamber light
   }
-  if (on != _ledOn) {
-    _ledOn = on;
-    digitalWrite(_led, on ? HIGH : LOW);
-  }
+  writeLevel(on ? FULL : 0);
 }

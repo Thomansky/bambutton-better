@@ -228,6 +228,8 @@ ApiResult Bambuddy::getStatus(int printerId, PrinterStatus &out) {
   filter["chamber_light"] = true;
   filter["connected"] = true;
   filter["state"] = true;
+  filter["stg_cur"] = true;
+  filter["stg_cur_name"] = true;
   JsonDocument doc;
   ApiResult r = request(false, "/printers/" + String(printerId) + "/status", nullptr, host, key, timeout, &doc, &filter);
   if (!r.ok) return r;
@@ -236,7 +238,59 @@ ApiResult Bambuddy::getStatus(int printerId, PrinterStatus &out) {
   out.connected = doc["connected"] | false;
   const char *st = doc["state"].as<const char *>();
   out.state = st ? st : "";
+  out.stgCur = doc["stg_cur"] | -1;
+  const char *sn = doc["stg_cur_name"].as<const char *>();
+  out.stgName = sn ? sn : "";
   out.valid = true;
+  return r;
+}
+
+ApiResult Bambuddy::getNextJob(int printerId, NextJob &out) {
+  settings.lock();
+  String host = settings.host, key = settings.apiKey;
+  uint32_t timeout = settings.httpTimeoutMs;
+  settings.unlock();
+  if (timeout > 8000) timeout = 8000;
+
+  // The list carries thumbnails, file names, AMS mappings … per item; keep
+  // only what decides "does the next start calibrate?". Bambuddy returns the
+  // items in queue order, including "Any <model>" jobs this printer may pick
+  // up — the same item its printer card shows as "Next in queue". It is a
+  // hint: with shortest-job-first, a key that only sees its owner's jobs, or
+  // a cross-model job, the scheduler can start a different one.
+  JsonDocument filter;
+  JsonObject f = filter.add<JsonObject>();
+  f["id"] = true;
+  f["manual_start"] = true;
+  f["scheduled_time"] = true;
+  f["bed_levelling"] = true;
+  f["flow_cali"] = true;
+  f["vibration_cali"] = true;
+  f["nozzle_offset_cali"] = true;
+  JsonDocument doc;
+  ApiResult r = request(false, "/queue/?status=pending&printer_id=" + String(printerId), nullptr, host, key,
+                        timeout, &doc, &filter);
+  if (!r.ok) return r;
+  if (!doc.is<JsonArray>()) {
+    r.ok = false;
+    r.error = tr("Unerwartetes Antwortformat der Warteschlange", "Unexpected queue response format");
+    return r;
+  }
+  for (JsonObject it : doc.as<JsonArray>()) {
+    if (it["manual_start"] | false) continue;  // waits for a click, not for the plate
+    // The board has no clock, and a scheduled job does not start on release.
+    if (!it["scheduled_time"].isNull()) continue;
+    out.found = true;
+    out.id = it["id"] | 0;
+    const char *b = it["bed_levelling"].as<const char *>();
+    const char *fl = it["flow_cali"].as<const char *>();
+    const char *no = it["nozzle_offset_cali"].as<const char *>();
+    out.bedLevelling = b ? b : "";
+    out.flowCali = fl ? fl : "";
+    out.nozzleOffsetCali = no ? no : "";
+    out.vibrationCali = it["vibration_cali"] | false;
+    break;
+  }
   return r;
 }
 

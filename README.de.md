@@ -69,7 +69,9 @@ Oberfläche. Das geht auch später jederzeit: Board anstecken, auf der Flash-Sei
    laden“**, den zwei Knöpfen Drucker zuordnen, speichern.
 
 Der API-Key wird in Bambuddy unter *Settings → API Keys* angelegt und braucht die
-Rechte **printers:read** und **printers:clear_plate**.
+Rechte **printers:read** und **printers:clear_plate**. Für die Kalibrier-Vorschau (siehe
+LED-Bedeutung) muss er außerdem **die Warteschlange lesen** dürfen; ohne dieses Recht läuft
+das Board normal weiter, nur die Vorschau ist aus, und die Statusseite sagt warum.
 
 ### Wann das Setup-Netz erscheint und wann es verschwindet
 
@@ -114,11 +116,42 @@ Alles dazwischen bewirkt nichts.
 | aus | kein Drucker zugeordnet (oder Ruhezustand „immer aus“) |
 | folgt dem Kammerlicht | Normalbetrieb (umstellbar auf „immer an“ / „immer aus“) |
 | langsames Blinken (0,4 s) | Platte muss geräumt werden |
+| 3× schnell, Pause, 1× kurz (alle 2,4 s) | Platte muss geräumt werden **und der nächste Job beginnt mit einer Kalibrierung** |
+| langsames Auf- und Abfaden (3 s) | eine Kalibrierung läuft, oder die Platte wurde gerade freigegeben und der nächste Start kalibriert |
 | sehr schnelles Blinken | Anfrage an Bambuddy läuft gerade |
 | zwei ruhige Blinker nach dem Druck | Bambuddy hat die Freigabe angenommen |
 | kurzes Flackern nach dem Druck | Freigabe abgelehnt oder nicht zustellbar (kein WLAN, Bambuddy nicht erreichbar, Drucker wartet nicht) |
 | kurzer Blitz alle 2 s | keine Verbindung: kein WLAN oder Bambuddy antwortet nicht |
 | schnelles Blinken auf Knopfdruck in der Oberfläche | „Identify“ — zeigt, welcher Knopf gemeint ist |
+
+**Kalibrier-Anzeige** (Schritt 3 der Weboberfläche, Standard „laufende und erzwungene
+Kalibrierungen“):
+
+- *Kalibrierung läuft* kommt vom Drucker selbst: Bambuddy meldet die aktuelle Bambu-Phase,
+  und das Board fadet, solange es eine Kalibrierung ist — Bettvermessung (auch
+  Hochtemperatur und beide Phasen), Schwingungskompensation, Motorgeräusch-Unterdrückung,
+  Flussdynamik und Flussrate, Düsenversatz, Bewegungsgenauigkeit (Vision Encoder) sowie
+  Lidar-, Kamera-, Laser- und Schneidmodul-Kalibrierungen. Aufheizen, Referenzfahrt,
+  Düsenreinigung und die automatischen Prüfungen sind keine Kalibrierung und faden nicht.
+- *Kalibrierung steht an* wird aus der Bambuddy-Warteschlange gelesen: der erste wartende
+  Job für diesen Drucker in Warteschlangen-Reihenfolge, so wie ihn Bambuddys Druckerkarte als
+  „Next in queue“ zeigt (Jobs mit manuellem Start oder geplanter Startzeit werden
+  übersprungen). Das ist ein Hinweis: Mit „Shortest Job First“, einem API-Key, der nur die
+  Jobs seines Besitzers sieht, oder einem Job für mehrere Druckermodelle kann Bambuddy einen
+  anderen Job starten. Standardmäßig zählen nur
+  Optionen auf **Ein** (erzwungen) — Bettvermessung, Flusskalibrierung, Düsenversatz. „Auch
+  Auto und Schwingungskompensation“ zählt zusätzlich **Auto**-Optionen und die
+  Schwingungskompensation; weil die in Bambuddy standardmäßig an ist, zählt dann fast jeder
+  Job.
+- Nach einem Druck mit anstehender Kalibrierung fadet die LED vom Freigeben an, bis der
+  Drucker wirklich druckt, der Job endet, die Platte erneut geräumt werden muss oder
+  spätestens 15 Minuten nach dem Druck (vom Drucker gemeldete Kalibrierschritte faden danach
+  weiter). Verliert Bambuddy die Verbindung zum Drucker, endet das Faden, weil dessen zuletzt
+  gemeldete Phase veraltet ist.
+- Eine Kalibrierung, die Bambuddy selbstständig zwischen zwei Drucken einplant, gibt es
+  noch nicht; sie ist in [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127)
+  gewünscht. Sobald Bambuddy sie ausführt, zeigt das Faden sie schon an, weil es die Phase
+  vom Drucker liest.
 
 ## Diagnose
 
@@ -170,6 +203,18 @@ Bambuddy-Fehler.
 
 ## Firmware-Update
 
+- **Online von GitHub (über die Weboberfläche, ohne Kabel):** *Erweitert → Online-Update von
+  GitHub → Nach Updates suchen*. Gibt es einen neueren Build, wird daraus *Jetzt auf vX
+  aktualisieren*; anklicken und innerhalb von 8 s ein zweites Mal zur Bestätigung klicken,
+  dann installiert das Board den Build und startet neu. Einstellungen
+  bleiben erhalten. Das Board holt den Build, den GitHub Actions von `main` auf GitHub Pages
+  veröffentlicht (`firmware/version.json` und `firmware/firmware.bin`), über HTTPS, prüft
+  Zertifikatskette und Hostnamen gegen die in der Firmware hinterlegten Wurzelzertifikate
+  und aktiviert das Image nur, wenn Größe und SHA-256 zu `version.json` passen — sonst wird
+  es verworfen und die alte Firmware läuft weiter. Einmal am Tag sucht das Board auch von
+  selbst und zeigt oben neben der Version einen Hinweis *Update vX*, installiert aber nie
+  ohne Klick. GitHub Pages puffert bis zu 10 Minuten; ein gerade gepushter Build erscheint
+  deshalb eventuell erst etwas später.
 - **Über die Oberfläche:** neue `firmware.bin` hochladen (Erweitert), das Board startet
   neu. Falsche Dateien (bootloader.bin, partitions.bin) werden abgewiesen.
 - **Über den Browser:** erneut über die Flash-Seite installieren. Einstellungen bleiben

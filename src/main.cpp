@@ -25,6 +25,7 @@
 #include "Bambuddy.h"
 #include "Station.h"
 #include "Improv.h"
+#include "OnlineUpdate.h"
 #include "page.h"
 
 WebServer server(80);
@@ -49,18 +50,35 @@ static volatile uint32_t backoffUntil = 0;  // after HTTP 429: poll slower for a
 struct StationDiag {
   char lastError[160];
   char state[16];
+  char stage[48];     // Bambuddy's name for the current stage, if any
+  char caliWhat[64];  // what the next job calibrates ("Bett, Fluss")
   uint32_t lastOkAt;
   uint32_t fails;
 };
 struct Diag {
   char lastError[200];
   char lastClear[200];
+  char queueNote[160];  // why the calibration preview is unavailable, if it is
   uint32_t polls;
   uint32_t errors;
   uint32_t lastOkAt;
   StationDiag st[STATION_COUNT];
 };
 static Diag diag = {};
+
+// Calibration tracking, touched only by the worker task.
+struct CaliTrack {
+  int printerId = -1;         // the printer this state belongs to
+  uint32_t queueNext = 0;     // next next-job lookup is due at this millis()
+  bool wasAwaiting = false;
+  uint32_t releasedAt = 0;    // plate released with a calibration ahead
+  bool seenActive = false;    // the printer has started working since then
+  uint8_t printingPolls = 0;  // consecutive polls in plain printing
+};
+static CaliTrack cali[STATION_COUNT];
+static const uint32_t QUEUE_POLL_MS = 15000;
+static const uint32_t QUEUE_DENIED_RETRY_MS = 300000;
+static const uint32_t RELEASED_MAX_MS = 15UL * 60UL * 1000UL;
 
 static void lockedCopy(char *dst, size_t n, const String &s) {
   xSemaphoreTake(mux, portMAX_DELAY);
@@ -100,6 +118,164 @@ static void recordClear(int idx, const ApiResult &r) {
   Serial.printf("[bambuddy] %s\n", s.c_str());
 }
 
+// Bambu stage numbers (Bambu Studio's DeviceManager table, as Bambuddy names
+// them) that are calibrations rather than heating, homing, checks or pauses.
+static bool isCalibrationStage(int s) {
+  switch (s) {
+    case 1:   // auto bed leveling
+    case 3:   // vibration compensation
+    case 8:   // calibrating dynamic flow
+    case 12:  // calibrating micro lidar
+    case 18:  // calibrating the micro lidar
+    case 19:  // calibrating flow ratio
+    case 25:  // motor noise cancellation
+    case 31:  // motor noise showoff
+    case 36:  // measuring motion precision (vision encoder)
+    case 37:  // enhancing motion precision
+    case 38:  // measure motion accuracy
+    case 39:  // nozzle offset calibration
+    case 40:  // high temperature auto bed leveling
+    case 43:  // laser calibration
+    case 46:  // calibrating BirdsEye camera
+    case 47:  // auto bed leveling - phase 1
+    case 48:  // auto bed leveling - phase 2
+    case 51:  // printing calibration lines
+    case 53:  // live view camera calibration
+    case 56:  // cutting module offset calibration
+    case 57:  // measuring surface
+    case 60:  // calibrating camera offset
+    case 61:  // calibrating blade holder position
+    case 65:  // calibrating nozzle clumping detection
+      return true;
+    default:
+      return false;
+  }
+}
+
+// IDLE / FINISH / FAILED carry stale stage numbers on some firmware; only a
+// working printer's stage means anything.
+static bool printerWorking(const String &state) {
+  return state.length() && state != "IDLE" && state != "FINISH" && state != "FAILED";
+}
+
+static void endRelease(int i) {
+  cali[i].releasedAt = 0;
+  stations[i].caliReleased = false;
+}
+
+// The plate was just released. If the next start calibrates, the LED fades
+// from now until that calibration is over.
+static void onCleared(int i) {
+  Station &st = stations[i];
+  st.awaiting = false;
+  if (settings.caliMode > 0 && st.caliAhead) {
+    cali[i].releasedAt = millis() ? millis() : 1;
+    cali[i].seenActive = false;
+    cali[i].printingPolls = 0;
+    st.caliReleased = true;
+  }
+  st.caliAhead = false;
+}
+
+// What does the next job calibrate? Asked only while the plate waits, every
+// 15 s per printer — well inside Bambuddy's 100 reads/min.
+static void lookAhead(int i) {
+  Station &st = stations[i];
+  uint8_t mode = settings.caliMode;
+  NextJob nj;
+  ApiResult r = bambuddy.getNextJob(st.printerId, nj);
+  if (!r.ok) {
+    st.caliAhead = false;
+    lockedCopy(diag.st[i].caliWhat, sizeof(diag.st[i].caliWhat), "");
+    if (r.status == 401 || r.status == 403) {
+      lockedCopy(diag.queueNote, sizeof(diag.queueNote),
+                 tr("Der API-Key darf die Warteschlange nicht lesen; die Vorschau auf Kalibrierungen ist aus. "
+                    "In Bambuddy beim Key das Recht zum Lesen der Warteschlange erlauben.",
+                    "The API key may not read the queue, so the calibration preview is off. "
+                    "Allow queue read access for the key in Bambuddy."));
+      cali[i].queueNext = millis() + QUEUE_DENIED_RETRY_MS;  // ask again in 5 min, not every 15 s
+    } else {
+      lockedCopy(diag.queueNote, sizeof(diag.queueNote),
+                 String(tr("Warteschlange nicht lesbar: ", "Queue not readable: ")) + r.error);
+    }
+    return;
+  }
+  lockedCopy(diag.queueNote, sizeof(diag.queueNote), "");
+  String what;
+  auto add = [&](const char *de, const char *en, const String &v, bool boolOn) {
+    bool forced = v == "on" || boolOn;
+    bool maybe = mode >= 2 && v == "auto";
+    if (!forced && !maybe) return;
+    if (what.length()) what += ", ";
+    what += tr(de, en);
+    if (!forced) what += " (auto)";
+  };
+  if (nj.found) {
+    add("Bett", "bed", nj.bedLevelling, false);
+    add("Fluss", "flow", nj.flowCali, false);
+    add("Düsenversatz", "nozzle offset", nj.nozzleOffsetCali, false);
+    if (mode >= 2 && nj.vibrationCali) add("Schwingung", "vibration", "", true);
+  }
+  st.caliAhead = what.length() > 0;
+  lockedCopy(diag.st[i].caliWhat, sizeof(diag.st[i].caliWhat), what);
+}
+
+static void trackCalibration(int i, const PrinterStatus &ps) {
+  Station &st = stations[i];
+  CaliTrack &c = cali[i];
+  uint32_t now = millis();
+  uint8_t mode = settings.caliMode;
+
+  // The button was given another printer: nothing learned so far applies.
+  if (c.printerId != st.printerId) {
+    c = CaliTrack();
+    c.printerId = st.printerId;
+    st.caliAhead = false;
+    st.caliReleased = false;
+    lockedCopy(diag.st[i].caliWhat, sizeof(diag.st[i].caliWhat), "");
+  }
+
+  // Bambuddy keeps the last state and stage of a printer that dropped off
+  // MQTT; only a connected printer's stage is current.
+  bool working = printerWorking(ps.state);
+  bool live = ps.connected && working;
+
+  st.caliRunning = mode > 0 && live && isCalibrationStage(ps.stgCur);
+  lockedCopy(diag.st[i].stage, sizeof(diag.st[i].stage),
+             (live && ps.stgCur >= 0 && ps.stgCur < 255) ? ps.stgName : String(""));
+
+  if (mode == 0) {
+    st.caliAhead = false;
+    endRelease(i);
+    c.wasAwaiting = ps.awaitingPlateClear;
+    return;
+  }
+
+  // Look ahead while the plate waits: at once when the gate goes up, then
+  // every 15 s (the queue can be reordered or edited meanwhile).
+  if (ps.awaitingPlateClear) {
+    if (!c.wasAwaiting || (int32_t)(now - c.queueNext) >= 0) {
+      c.queueNext = now + QUEUE_POLL_MS;  // lookAhead may push this further out
+      lookAhead(i);
+    }
+  } else if (!st.caliReleased) {
+    st.caliAhead = false;
+  }
+  c.wasAwaiting = ps.awaitingPlateClear;
+
+  // Released with a calibration ahead: fade until the calibration is over.
+  if (st.caliReleased) {
+    if (working) c.seenActive = true;
+    bool plainPrinting = ps.state == "RUNNING" && ps.stgCur == 0;
+    c.printingPolls = plainPrinting ? (uint8_t)(c.printingPolls + 1) : 0;
+    if (c.printingPolls >= 3 ||                 // printing for real now
+        (c.seenActive && !working) ||           // job ended, failed or was cancelled
+        ps.awaitingPlateClear ||                // gate is up again
+        now - c.releasedAt > RELEASED_MAX_MS)   // hard cap after the release
+      endRelease(i);
+  }
+}
+
 static void pollStation(int i) {
   Station &st = stations[i];
   PrinterStatus ps;
@@ -115,6 +291,7 @@ static void pollStation(int i) {
     diag.lastOkAt = millis();
     lockedCopy(diag.st[i].state, sizeof(diag.st[i].state), ps.state);
     lockedCopy(diag.st[i].lastError, sizeof(diag.st[i].lastError), "");
+    trackCalibration(i, ps);
   } else {
     diag.errors++;
     diag.st[i].fails++;
@@ -165,7 +342,7 @@ static void runJob() {
     st.busy = false;
     recordClear(job.station, r);
     st.feedback(r.ok);
-    if (r.ok) st.awaiting = false;
+    if (r.ok) onCleared(job.station);
     xSemaphoreTake(mux, portMAX_DELAY);
     job.result = r;
     xSemaphoreGive(mux);
@@ -238,7 +415,7 @@ static void workerTask(void *) {
       recordClear(i, r);
       st.feedback(r.ok);
       if (r.ok) {
-        st.awaiting = false;
+        onCleared(i);
         lastPoll = 0;  // re-poll immediately so the LED reflects reality
       }
     }
@@ -260,6 +437,9 @@ static void workerTask(void *) {
         // Deliberately switched off: plain idle LED. Otherwise: "no link".
         stations[i].noLink = !(configured && !enabled);
         stations[i].awaiting = false;
+        stations[i].caliAhead = false;
+        stations[i].caliRunning = false;
+        endRelease(i);
       }
     }
     vTaskDelay(pdMS_TO_TICKS(50));
@@ -338,6 +518,8 @@ static void handleStatus() {
   doc["heap"] = ESP.getFreeHeap();
   JsonObject n = doc["net"].to<JsonObject>();
   net.fillStatus(n);
+  JsonObject up = doc["update"].to<JsonObject>();
+  onlineUpdate.fillStatus(up);
   settings.lock();
   doc["host"] = settings.host;
   doc["hasKey"] = settings.apiKey.length() > 0;
@@ -346,6 +528,7 @@ static void handleStatus() {
   doc["idleLed"] = settings.idleLed;
   doc["apPassSet"] = settings.apPass.length() > 0;
   doc["lang"] = settings.lang;
+  doc["caliMode"] = settings.caliMode;
   settings.unlock();
   doc["polls"] = diag.polls;
   doc["errors"] = diag.errors;
@@ -353,6 +536,7 @@ static void handleStatus() {
   xSemaphoreTake(mux, portMAX_DELAY);
   doc["lastError"] = String(diag.lastError);
   doc["lastClear"] = String(diag.lastClear);
+  doc["queueNote"] = String(diag.queueNote);
   JsonArray arr = doc["stations"].to<JsonArray>();
   for (int i = 0; i < STATION_COUNT; i++) {
     JsonObject o = arr.add<JsonObject>();
@@ -365,6 +549,11 @@ static void handleStatus() {
     o["error"] = String(diag.st[i].lastError);
     o["fails"] = diag.st[i].fails;
     o["okAgo"] = diag.st[i].lastOkAt ? (int)((millis() - diag.st[i].lastOkAt) / 1000) : -1;
+    o["stage"] = String(diag.st[i].stage);
+    o["cali"] = (bool)stations[i].caliRunning;
+    o["caliAhead"] = (bool)stations[i].caliAhead;
+    o["caliWhat"] = String(diag.st[i].caliWhat);
+    o["caliReleased"] = (bool)stations[i].caliReleased;
   }
   xSemaphoreGive(mux);
   sendJson(doc);
@@ -583,6 +772,9 @@ static void applyStations() {
     if (!stations[i].active) {
       stations[i].awaiting = false;
       stations[i].chamberLight = false;
+      stations[i].caliAhead = false;
+      stations[i].caliRunning = false;
+      stations[i].caliReleased = false;
     }
   }
 }
@@ -634,6 +826,10 @@ static void handleSave() {
   if (!in["apTimeout"].isNull()) {
     int m = in["apTimeout"] | 15;
     settings.apTimeoutMin = (m < 0) ? 0 : (m > 120 ? 120 : (uint8_t)m);
+  }
+  if (!in["caliMode"].isNull()) {
+    int m = in["caliMode"] | 1;
+    settings.caliMode = (m < 0 || m > 2) ? 1 : (uint8_t)m;
   }
   if (tx >= 0) settings.txPower = (int8_t)tx;
   if (!in["apPass"].isNull()) settings.apPass = ap;
@@ -703,6 +899,43 @@ static void handleTestClear() {
   sendJson(out);
 }
 
+static void handleUpdateState() {
+  JsonDocument doc;
+  JsonObject o = doc.to<JsonObject>();
+  onlineUpdate.fillStatus(o);
+  sendJson(doc);
+}
+
+static void handleUpdateCheck() {
+  if (!net.staConnected()) {
+    sendError(tr("Kein WLAN — ein Online-Update braucht die Heimnetz-Verbindung.",
+                 "No Wi-Fi — an online update needs the home network connection."));
+    return;
+  }
+  if (!onlineUpdate.startCheck()) {
+    sendError(tr("Es läuft bereits eine Prüfung oder ein Update.", "A check or an update is already running."));
+    return;
+  }
+  JsonDocument out;
+  out["ok"] = true;
+  sendJson(out);
+}
+
+static void handleUpdateInstall() {
+  if (Update.isRunning()) {
+    sendError(tr("Es läuft gerade ein Upload über den Browser.", "A browser upload is running right now."));
+    return;
+  }
+  if (!onlineUpdate.startInstall()) {
+    sendError(tr("Keine neuere Version bekannt — bitte zuerst nach Updates suchen.",
+                 "No newer version known — please check for updates first."));
+    return;
+  }
+  JsonDocument out;
+  out["ok"] = true;
+  sendJson(out);
+}
+
 static void handleReboot() {
   JsonDocument out;
   out["ok"] = true;
@@ -711,6 +944,7 @@ static void handleReboot() {
 }
 
 static String otaError;
+static bool otaOwned = false;  // this upload started Update and may end/abort it
 
 static void handleOtaDone() {
   JsonDocument out;
@@ -727,34 +961,45 @@ static void handleOtaUpload() {
   hbLoop = millis();  // a slow upload must not look like a stalled loop
   if (up.status == UPLOAD_FILE_START) {
     otaError = "";
+    otaOwned = false;
+    if (onlineUpdate.running()) {
+      otaError = tr("Es läuft gerade ein Online-Update.", "An online update is running right now.");
+      return;
+    }
     Serial.printf("OTA start: %s\n", up.filename.c_str());
-    if (!Update.begin(UPDATE_SIZE_UNKNOWN))
+    otaOwned = Update.begin(UPDATE_SIZE_UNKNOWN);
+    if (!otaOwned)
       otaError = String(tr("Update kann nicht starten: ", "Update cannot start: ")) + Update.errorString();
   } else if (up.status == UPLOAD_FILE_WRITE) {
     if (otaError.length()) return;
     if (up.totalSize == 0 && up.currentSize > 0 && up.buf[0] != 0xE9) {
       otaError = tr("Das ist kein ESP32-Firmware-Image (firmware.bin erwartet)",
                     "This is not an ESP32 firmware image (firmware.bin expected)");
-      Update.abort();
+      if (otaOwned) Update.abort();
+      otaOwned = false;
       return;
     }
     if (Update.write(up.buf, up.currentSize) != up.currentSize) {
       otaError = String(tr("Schreibfehler: ", "Write error: ")) + Update.errorString();
-      Update.abort();
+      if (otaOwned) Update.abort();
+      otaOwned = false;
     }
   } else if (up.status == UPLOAD_FILE_END) {
     if (otaError.length()) return;
     if (up.totalSize < 262144) {
       otaError = tr("Datei zu klein für eine Firmware — bootloader.bin/partitions.bin gehören nicht hierher",
                     "File too small for a firmware — bootloader.bin/partitions.bin do not belong here");
-      Update.abort();
+      if (otaOwned) Update.abort();
+      otaOwned = false;
       return;
     }
     if (Update.end(true)) Serial.printf("OTA fertig: %u Bytes\n", (unsigned)up.totalSize);
     else otaError = String(tr("Update unvollständig: ", "Update incomplete: ")) + Update.errorString();
+    otaOwned = false;
   } else if (up.status == UPLOAD_FILE_ABORTED) {
     otaError = tr("Upload abgebrochen", "Upload aborted");
-    Update.abort();
+    if (otaOwned) Update.abort();  // never the online install running in another task
+    otaOwned = false;
   }
 }
 
@@ -774,6 +1019,9 @@ static void setupRoutes() {
   server.on("/api/identify", HTTP_POST, handleIdentify);
   server.on("/api/testclear", HTTP_POST, handleTestClear);
   server.on("/api/reboot", HTTP_POST, handleReboot);
+  server.on("/api/update", HTTP_GET, handleUpdateState);
+  server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
+  server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.onNotFound(handleNotFound);
 }
@@ -810,6 +1058,7 @@ void setup() {
   setupRoutes();
   server.begin();
   improv.begin(Serial);  // Wi-Fi provisioning over USB from the flash page
+  onlineUpdate.begin();
 
   hbLoop = hbWorker = millis();
   // 12 KB: the 8 KB original was tight once Bambuddy responses got parsed.
@@ -821,6 +1070,8 @@ void loop() {
   server.handleClient();
   net.loop();
   improv.loop();
+  onlineUpdate.loop(net.staConnected());
+  if (onlineUpdate.rebootDue()) scheduleReboot(2000);  // let the page see "done" first
 
   uint32_t now = millis();
   hbLoop = now;

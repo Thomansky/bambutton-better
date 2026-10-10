@@ -68,7 +68,9 @@ Wi-Fi". Then continue with step 4 below.
    printers"**, assign printers to the two buttons, save.
 
 The API key is created in Bambuddy under *Settings → API Keys* and needs the permissions
-**printers:read** and **printers:clear_plate**.
+**printers:read** and **printers:clear_plate**. For the calibration preview (see LED
+meaning) it also needs to be allowed to **read the queue**; without that the board still
+works, the preview is just off and the status page says why.
 
 ### When the setup network appears and when it disappears
 
@@ -112,11 +114,37 @@ nothing.
 | off | no printer assigned (or idle mode "always off") |
 | follows the chamber light | normal operation (switchable to "always on" / "always off") |
 | slow blink (0.4 s) | plate needs clearing |
+| 3 quick flashes, pause, 1 short flash (2.4 s cycle) | plate needs clearing **and the next job starts with a calibration** |
+| slow fade up and down (3 s) | a calibration is running, or the plate was just released and the next start calibrates |
 | very fast blink | request to Bambuddy in flight |
 | two calm blinks after a press | Bambuddy accepted the acknowledgement |
 | short flicker after a press | rejected or undeliverable (no Wi-Fi, Bambuddy unreachable, printer not waiting) |
 | short flash every 2 s | no link: no Wi-Fi or Bambuddy not answering |
 | fast blink on request from the UI | "identify" — shows which button is meant |
+
+**Calibration display** (step 3 in the web UI, default "running and forced calibrations"):
+
+- *Calibration running* comes from the printer itself: Bambuddy reports the current Bambu
+  stage, and the board fades while it is a calibration — bed levelling (also high-temperature
+  and both phases), vibration compensation, motor noise cancellation, dynamic flow and flow
+  ratio, nozzle offset, motion precision / accuracy (Vision Encoder), lidar, camera, laser and
+  cutting-module calibrations. Heating, homing, nozzle cleaning and the automatic checks are
+  not calibrations and do not fade.
+- *Calibration ahead* is read from the Bambuddy queue: the first pending job for this printer
+  in queue order, as Bambuddy's printer card shows it as "Next in queue" (jobs with manual
+  start or a scheduled time are skipped). It is a hint: with shortest-job-first, an API key
+  that only sees its owner's jobs, or a job for several printer models, Bambuddy may start a
+  different job. By default only options set to **On**
+  (forced) count — bed levelling, flow calibration, nozzle offset. "Also auto and vibration
+  compensation" counts **Auto** options and vibration compensation too; since vibration
+  compensation is on by default in Bambuddy, almost every job then counts.
+- After a press with a calibration ahead the LED fades from the release until the printer is
+  printing for real, the job ends, the plate gate comes up again, or at most 15 minutes after
+  the press (calibration stages the printer reports keep fading after that). A printer that
+  drops off Bambuddy's connection stops the fade, because its last reported stage is stale.
+- A calibration that Bambuddy schedules on its own between prints does not exist yet; it is
+  requested in [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127). Once
+  Bambuddy runs it, the fade already shows it, because it reads the stage from the printer.
 
 ## Diagnostics
 
@@ -165,6 +193,17 @@ health line every 30 s (heap, RSSI, setup network, polls) and every Bambuddy err
 
 ## Firmware update
 
+- **Online from GitHub (from the web UI, no cable):** *Advanced → Online update from GitHub →
+  Check for updates*. If a newer build exists, the button turns into *Update to vX now*;
+  click it, then click again within 8 s to confirm, and the board installs it and restarts. Settings are kept. The board fetches
+  the build that GitHub Actions published from `main` to GitHub Pages
+  (`firmware/version.json` and `firmware/firmware.bin`) over HTTPS, checks the certificate
+  chain and host name against the root certificates built into the firmware, and activates
+  the image only if size and SHA-256 match `version.json` — otherwise it is discarded and
+  the old firmware keeps running. The board also checks once a day by itself and shows an
+  *Update vX* hint next to the version at the top, but never installs without a click.
+  GitHub Pages caches for up to 10 minutes, so a build pushed just now may take a moment to
+  show up.
 - **Via the UI:** upload a new `firmware.bin` (Advanced), the board restarts. Wrong files
   (bootloader.bin, partitions.bin) are rejected.
 - **Via the browser:** install again from the flash page. Settings survive when "Erase"

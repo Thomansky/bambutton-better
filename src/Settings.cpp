@@ -55,6 +55,7 @@ void Settings::load() {
   idleLed = (uint8_t)prefs.getUChar("idleled", IDLE_FOLLOW_LIGHT);
   lang = (uint8_t)prefs.getUChar("lang", LANG_DE);
   apTimeoutMin = (uint8_t)prefs.getUChar("ap_min", 15);
+  caliMode = (uint8_t)prefs.getUChar("cali_m", 1);
   for (int i = 0; i < STATION_COUNT; i++) {
     char k[8];
     snprintf(k, sizeof(k), "p%d", i);
@@ -76,6 +77,7 @@ void Settings::load() {
   if (idleLed > IDLE_OFF) idleLed = IDLE_FOLLOW_LIGHT;
   if (lang > LANG_EN) lang = LANG_DE;
   if (apTimeoutMin > 120) apTimeoutMin = 15;
+  if (caliMode > 2) caliMode = 1;
   if (apPass.length() > 0 && apPass.length() < 8) apPass = "";
   if (apPass.length() > 63) apPass = apPass.substring(0, 63);
 }
@@ -95,6 +97,7 @@ void Settings::save() {
   prefs.putUChar("idleled", idleLed);
   prefs.putUChar("lang", lang);
   prefs.putUChar("ap_min", apTimeoutMin);
+  prefs.putUChar("cali_m", caliMode);
   for (int i = 0; i < STATION_COUNT; i++) {
     char k[8];
     snprintf(k, sizeof(k), "p%d", i);
