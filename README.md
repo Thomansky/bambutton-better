@@ -138,10 +138,22 @@ nothing.
   (forced) count — bed levelling, flow calibration, nozzle offset. "Also auto and vibration
   compensation" counts **Auto** options and vibration compensation too; since vibration
   compensation is on by default in Bambuddy, almost every job then counts.
-- After a press with a calibration ahead the LED fades from the release until the printer is
-  printing for real, the job ends, the plate gate comes up again, or at most 15 minutes after
-  the press (calibration stages the printer reports keep fading after that). A printer that
-  drops off Bambuddy's connection stops the fade, because its last reported stage is stale.
+- After a press with a calibration ahead the LED fades from the release until the job has
+  started. From then on the printer's own plan for that job decides (the list of preparation
+  steps Bambu Studio shows): without a calibration in it the LED turns steady right away, with
+  one it keeps fading until the printer has been printing for 8 seconds. If the new plan looks
+  exactly like the finished job's, the board cannot tell them apart and waits for those
+  8 seconds of printing instead. The fade also stops when the job ends, the plate gate comes
+  up again, nothing starts within 5 minutes, the printer has been gone from Bambuddy for a
+  minute, or at the latest after 15 minutes (45 minutes once the plan shows a calibration).
+- Calibration stages the printer reports always fade. If the printer drops off Bambuddy's
+  connection, that display ends, because its last reported stage is stale.
+- For 90 seconds after a press the board asks Bambuddy about that printer at least every
+  2 seconds, so the job start reaches the LED quickly (not while Bambuddy throttles the board
+  with HTTP 429).
+- The status page names the queue job behind the preview (*then calibration (flow · Job
+  #57)*, plus *· any printer of the model* for jobs not pinned to this printer); that is the
+  place to look when the preview and the actual start disagree.
 - A calibration that Bambuddy schedules on its own between prints does not exist yet; it is
   requested in [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127). Once
   Bambuddy runs it, the fade already shows it, because it reads the stage from the printer.

@@ -45,13 +45,23 @@ static volatile uint32_t hbLoop = 0;
 static volatile uint32_t hbWorker = 0;
 static SemaphoreHandle_t mux = nullptr;
 static volatile uint32_t rebootAt = 0;      // deferred so the HTTP response gets out first
-static volatile uint32_t backoffUntil = 0;  // after HTTP 429: poll slower for a while
+// After HTTP 429: poll slower for a while. A flag plus a start time rather
+// than an end time: "end - now" compared as a signed number flips after
+// 24.8 days of uptime and would leave the board throttled for weeks.
+static volatile bool backoff = false;
+static volatile uint32_t backoffAt = 0;
+static const uint32_t BACKOFF_MS = 120000;
+
+static bool throttledNow() {
+  if (backoff && millis() - backoffAt >= BACKOFF_MS) backoff = false;
+  return backoff;
+}
 
 struct StationDiag {
   char lastError[160];
   char state[16];
   char stage[48];     // Bambuddy's name for the current stage, if any
-  char caliWhat[64];  // what the next job calibrates ("Bett, Fluss")
+  char caliWhat[128]; // what the next job calibrates ("Bett, Fluss · Job #12")
   uint32_t lastOkAt;
   uint32_t fails;
 };
@@ -73,12 +83,26 @@ struct CaliTrack {
   bool wasAwaiting = false;
   uint32_t releasedAt = 0;    // plate released with a calibration ahead
   bool seenActive = false;    // the printer has started working since then
-  uint8_t printingPolls = 0;  // consecutive polls in plain printing
+  uint32_t plainSince = 0;    // RUNNING with stage 0 ("printing") since then, 0 = not
+  uint32_t offlineSince = 0;  // Bambuddy reports the printer disconnected since then
+  uint32_t oldPlanSig = 0;    // the finished job's plan, taken while the plate waited
+  bool planKnown = false;     // the new job's own stage plan has been seen
+  bool planHasCali = false;   // … and it contains a calibration
+  bool fast = false;          // poll this printer more often …
+  uint32_t fastStart = 0;     // … since then (a start time, so no wrap-around trap)
+  uint32_t lastFast = 0;
 };
 static CaliTrack cali[STATION_COUNT];
 static const uint32_t QUEUE_POLL_MS = 15000;
 static const uint32_t QUEUE_DENIED_RETRY_MS = 300000;
-static const uint32_t RELEASED_MAX_MS = 15UL * 60UL * 1000UL;
+static const uint32_t RELEASED_MAX_MS = 15UL * 60UL * 1000UL;       // no plan seen yet
+static const uint32_t RELEASED_CALI_MAX_MS = 45UL * 60UL * 1000UL;  // plan says it calibrates
+static const uint32_t RELEASED_DISPATCH_MS = 5UL * 60UL * 1000UL;   // nothing started after the release
+static const uint32_t PLAIN_PRINT_MS = 8000;   // printing this long means the preparation is over
+static const uint32_t OFFLINE_END_MS = 60000;  // printer gone from Bambuddy this long: stop guessing
+static const uint32_t FAST_FOLLOW_MS = 90000;  // after a press, watch that printer closely …
+static const uint32_t FAST_POLL_MS = 2000;     // … at least this often (worst case, both printers
+                                               // at the 1.5 s minimum interval: 80 reads/min)
 
 static void lockedCopy(char *dst, size_t n, const String &s) {
   xSemaphoreTake(mux, portMAX_DELAY);
@@ -158,6 +182,30 @@ static bool printerWorking(const String &state) {
   return state.length() && state != "IDLE" && state != "FINISH" && state != "FAILED";
 }
 
+static bool planContains(const PrinterStatus &ps, int stage) {
+  for (uint8_t k = 0; k < ps.planLen; k++)
+    if (ps.plan[k] == stage) return true;
+  return false;
+}
+
+static bool planCalibrates(const PrinterStatus &ps) {
+  for (uint8_t k = 0; k < ps.planLen; k++)
+    if (isCalibrationStage(ps.plan[k])) return true;
+  return false;
+}
+
+// FNV-1a over the plan, to tell the new job's plan from the one the
+// finished job left behind in Bambuddy.
+static uint32_t planSig(const PrinterStatus &ps) {
+  uint32_t h = 2166136261u ^ ps.planLen;
+  for (uint8_t k = 0; k < ps.planLen; k++) h = (h ^ ps.plan[k]) * 16777619u;
+  return h;
+}
+
+static bool fastActive(const CaliTrack &c) {
+  return c.fast && millis() - c.fastStart < FAST_FOLLOW_MS;
+}
+
 static void endRelease(int i) {
   cali[i].releasedAt = 0;
   stations[i].caliReleased = false;
@@ -168,11 +216,19 @@ static void endRelease(int i) {
 static void onCleared(int i) {
   Station &st = stations[i];
   st.awaiting = false;
+  CaliTrack &c = cali[i];
+  // Whatever happens next (job start, calibration), see it quickly.
+  c.fast = true;
+  c.fastStart = millis();
+  c.lastFast = 0;
   if (settings.caliMode > 0 && st.caliAhead) {
-    cali[i].releasedAt = millis() ? millis() : 1;
-    cali[i].seenActive = false;
-    cali[i].printingPolls = 0;
-    st.caliReleased = true;
+    c.releasedAt = millis() ? millis() : 1;
+    c.seenActive = false;
+    c.plainSince = 0;
+    c.offlineSince = 0;
+    c.planKnown = false;
+    c.planHasCali = false;
+    st.caliReleased = true;  // c.oldPlanSig keeps the snapshot from the waiting plate
   }
   st.caliAhead = false;
 }
@@ -217,6 +273,10 @@ static void lookAhead(int i) {
     if (mode >= 2 && nj.vibrationCali) add("Schwingung", "vibration", "", true);
   }
   st.caliAhead = what.length() > 0;
+  if (st.caliAhead) {
+    what += " · Job #" + String(nj.id);
+    if (!nj.pinned) what += tr(" · beliebiger Drucker des Modells", " · any printer of the model");
+  }
   lockedCopy(diag.st[i].caliWhat, sizeof(diag.st[i].caliWhat), what);
 }
 
@@ -262,16 +322,45 @@ static void trackCalibration(int i, const PrinterStatus &ps) {
     st.caliAhead = false;
   }
   c.wasAwaiting = ps.awaitingPlateClear;
+  // While the plate waits, Bambuddy's plan is the finished job's. Remember it,
+  // so after the release a leftover plan is not taken for the new job's.
+  if (ps.awaitingPlateClear) c.oldPlanSig = planSig(ps);
 
   // Released with a calibration ahead: fade until the calibration is over.
+  // The queue could only guess; once the job runs, the printer's own plan
+  // ("stg") says whether it calibrates at all. A plan counts when it differs
+  // from the finished job's and contains the stage the printer reports; a
+  // plan identical to the old one is left alone, and the time rule below
+  // decides instead.
   if (st.caliReleased) {
     if (working) c.seenActive = true;
+    if (live && ps.stgCur > 0 && ps.stgCur < 255 && ps.planLen && planSig(ps) != c.oldPlanSig &&
+        planContains(ps, ps.stgCur)) {
+      bool cal = planCalibrates(ps);
+      if (!c.planKnown || cal != c.planHasCali)
+        Serial.printf("[cali] Knopf %s: Job-Plan %s Kalibrierung\n", stationName(i), cal ? "mit" : "ohne");
+      c.planKnown = true;
+      c.planHasCali = cal;
+    }
+    // Time, not poll count: the fast follow polls more often, and a short
+    // "stage 0" between preparation steps must not end the fade.
     bool plainPrinting = ps.state == "RUNNING" && ps.stgCur == 0;
-    c.printingPolls = plainPrinting ? (uint8_t)(c.printingPolls + 1) : 0;
-    if (c.printingPolls >= 3 ||                 // printing for real now
-        (c.seenActive && !working) ||           // job ended, failed or was cancelled
-        ps.awaitingPlateClear ||                // gate is up again
-        now - c.releasedAt > RELEASED_MAX_MS)   // hard cap after the release
+    if (!plainPrinting) c.plainSince = 0;
+    else if (!c.plainSince) c.plainSince = now ? now : 1;
+    bool plainLong = c.plainSince && now - c.plainSince >= PLAIN_PRINT_MS;
+    if (ps.connected) c.offlineSince = 0;
+    else if (!c.offlineSince) c.offlineSince = now ? now : 1;
+    bool goneOffline = c.offlineSince && now - c.offlineSince > OFFLINE_END_MS;
+
+    bool done = (c.planKnown && !c.planHasCali)   // the job runs, but calibrates nothing
+                || plainLong;                     // preparation over, printing
+    uint32_t cap = c.planHasCali ? RELEASED_CALI_MAX_MS : RELEASED_MAX_MS;
+    if (done ||
+        (c.seenActive && !working) ||                                  // job ended, failed or was cancelled
+        ps.awaitingPlateClear ||                                       // gate is up again
+        goneOffline ||                                                 // printer gone from Bambuddy
+        (!c.seenActive && now - c.releasedAt > RELEASED_DISPATCH_MS) ||  // nothing started
+        now - c.releasedAt > cap)                                      // hard cap after the release
       endRelease(i);
   }
 }
@@ -295,7 +384,10 @@ static void pollStation(int i) {
   } else {
     diag.errors++;
     diag.st[i].fails++;
-    if (r.status == 429) backoffUntil = millis() + 120000;
+    if (r.status == 429) {
+      backoffAt = millis();
+      backoff = true;
+    }
     lockedCopy(diag.st[i].lastError, sizeof(diag.st[i].lastError), r.error);
     lockedCopy(diag.lastError, sizeof(diag.lastError),
                String(tr("Status Knopf ", "Status button ")) + stationName(i) + ": " + r.error);
@@ -421,13 +513,36 @@ static void workerTask(void *) {
     }
 
     if (canTalk) {
+      // Right after a press a printer is followed every 2 s (or the shorter
+      // configured interval) for 90 s, so the job start and a calibration
+      // reach the LED quickly. Not while Bambuddy throttles us: then it goes
+      // back to the regular, backed-off poll. Settled before the regular poll,
+      // so that one never skips a printer the fast follow will not serve.
+      bool throttled = throttledNow();
+      for (int i = 0; i < STATION_COUNT; i++) {
+        CaliTrack &c = cali[i];
+        if (c.fast && (!stations[i].active || throttled || !fastActive(c))) c.fast = false;
+      }
+
       uint32_t iv = interval;
-      if ((int32_t)(backoffUntil - millis()) > 0 && iv < 15000) iv = 15000;
+      if (throttled && iv < 15000) iv = 15000;
       if (millis() - lastPoll >= iv) {
         lastPoll = millis();
         for (int i = 0; i < STATION_COUNT; i++) {
           if (!stations[i].active) continue;
+          if (cali[i].fast) continue;  // polled by the fast follow below
           if (pressAt[0] || pressAt[1]) break;  // a press is waiting: serve it first
+          pollStation(i);
+          hbWorker = millis();
+        }
+      }
+      uint32_t fastIv = interval < FAST_POLL_MS ? interval : FAST_POLL_MS;
+      for (int i = 0; i < STATION_COUNT; i++) {
+        CaliTrack &c = cali[i];
+        if (!c.fast) continue;
+        if (pressAt[0] || pressAt[1]) break;
+        if (millis() - c.lastFast >= fastIv) {
+          c.lastFast = millis();
           pollStation(i);
           hbWorker = millis();
         }
@@ -439,6 +554,7 @@ static void workerTask(void *) {
         stations[i].awaiting = false;
         stations[i].caliAhead = false;
         stations[i].caliRunning = false;
+        cali[i].fast = false;
         endRelease(i);
       }
     }
@@ -842,7 +958,7 @@ static void handleSave() {
   // a language toggle must not.
   if (!in["host"].isNull() || k.length() || !in["apiEnabled"].isNull() || !in["p0"].isNull() ||
       !in["p1"].isNull() || !in["pollMs"].isNull())
-    backoffUntil = 0;
+    backoff = false;
   JsonDocument out;
   out["ok"] = true;
   sendJson(out);

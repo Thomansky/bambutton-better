@@ -143,11 +143,24 @@ Kalibrierungen“):
   Auto und Schwingungskompensation“ zählt zusätzlich **Auto**-Optionen und die
   Schwingungskompensation; weil die in Bambuddy standardmäßig an ist, zählt dann fast jeder
   Job.
-- Nach einem Druck mit anstehender Kalibrierung fadet die LED vom Freigeben an, bis der
-  Drucker wirklich druckt, der Job endet, die Platte erneut geräumt werden muss oder
-  spätestens 15 Minuten nach dem Druck (vom Drucker gemeldete Kalibrierschritte faden danach
-  weiter). Verliert Bambuddy die Verbindung zum Drucker, endet das Faden, weil dessen zuletzt
-  gemeldete Phase veraltet ist.
+- Nach einem Druck mit anstehender Kalibrierung fadet die LED vom Freigeben an, bis der Job
+  gestartet ist. Ab dann entscheidet der eigene Plan des Druckers für diesen Job (die Liste
+  der Vorbereitungsschritte, die Bambu Studio anzeigt): Steht keine Kalibrierung darin, wird
+  die LED sofort ruhig; steht eine darin, fadet sie weiter, bis der Drucker 8 Sekunden lang
+  druckt. Sieht der neue Plan genauso aus wie der des fertigen Jobs, kann das Board beide
+  nicht unterscheiden und wartet stattdessen diese 8 Sekunden Druck ab. Außerdem endet das
+  Faden, wenn der Job endet, die Platte erneut geräumt werden muss, innerhalb von 5 Minuten
+  nichts startet, der Drucker eine Minute lang aus Bambuddy verschwunden ist oder spätestens
+  nach 15 Minuten (45 Minuten, wenn der Plan eine Kalibrierung enthält).
+- Vom Drucker gemeldete Kalibrierschritte faden immer. Verliert Bambuddy die Verbindung zum
+  Drucker, endet diese Anzeige, weil dessen zuletzt gemeldete Phase veraltet ist.
+- 90 Sekunden lang nach einem erfolgreichen Tastendruck fragt das Board diesen Drucker
+  mindestens alle 2 Sekunden bei Bambuddy ab, damit der Jobstart schnell an der LED ankommt
+  (nicht, solange Bambuddy das Board mit HTTP 429 drosselt).
+- Die Statusseite nennt den Warteschlangen-Job hinter der Vorschau (*danach Kalibrierung
+  (Fluss · Job #57)*, bei Jobs, die nicht fest diesem Drucker zugeordnet sind, zusätzlich
+  *· beliebiger Drucker des Modells*); dort lohnt der Blick, wenn Vorschau und tatsächlicher
+  Start auseinanderliegen.
 - Eine Kalibrierung, die Bambuddy selbstständig zwischen zwei Drucken einplant, gibt es
   noch nicht; sie ist in [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127)
   gewünscht. Sobald Bambuddy sie ausführt, zeigt das Faden sie schon an, weil es die Phase

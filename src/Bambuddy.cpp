@@ -230,6 +230,7 @@ ApiResult Bambuddy::getStatus(int printerId, PrinterStatus &out) {
   filter["state"] = true;
   filter["stg_cur"] = true;
   filter["stg_cur_name"] = true;
+  filter["stg"] = true;
   JsonDocument doc;
   ApiResult r = request(false, "/printers/" + String(printerId) + "/status", nullptr, host, key, timeout, &doc, &filter);
   if (!r.ok) return r;
@@ -241,6 +242,12 @@ ApiResult Bambuddy::getStatus(int printerId, PrinterStatus &out) {
   out.stgCur = doc["stg_cur"] | -1;
   const char *sn = doc["stg_cur_name"].as<const char *>();
   out.stgName = sn ? sn : "";
+  out.planLen = 0;
+  for (JsonVariant v : doc["stg"].as<JsonArray>()) {
+    if (out.planLen >= sizeof(out.plan)) break;
+    int s = v | -1;
+    if (s >= 0 && s < 255) out.plan[out.planLen++] = (uint8_t)s;
+  }
   out.valid = true;
   return r;
 }
@@ -261,6 +268,7 @@ ApiResult Bambuddy::getNextJob(int printerId, NextJob &out) {
   JsonDocument filter;
   JsonObject f = filter.add<JsonObject>();
   f["id"] = true;
+  f["printer_id"] = true;
   f["manual_start"] = true;
   f["scheduled_time"] = true;
   f["bed_levelling"] = true;
@@ -282,6 +290,7 @@ ApiResult Bambuddy::getNextJob(int printerId, NextJob &out) {
     if (!it["scheduled_time"].isNull()) continue;
     out.found = true;
     out.id = it["id"] | 0;
+    out.pinned = !it["printer_id"].isNull();
     const char *b = it["bed_levelling"].as<const char *>();
     const char *fl = it["flow_cali"].as<const char *>();
     const char *no = it["nozzle_offset_cali"].as<const char *>();

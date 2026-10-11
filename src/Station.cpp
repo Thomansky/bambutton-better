@@ -107,6 +107,11 @@ static bool calibrationCode(uint32_t now) {
 void Station::updateLed(uint32_t now) {
   if (_led < 0) return;
   bool on;
+  // Forget expired deadlines: an old "until" compared as a signed difference
+  // looks like the future again after 24.8 days and would bring the identify
+  // blink or the feedback flicker back for weeks.
+  if (_identifyUntil != 0 && (int32_t)(_identifyUntil - now) <= 0) _identifyUntil = 0;
+  if (_fbUntil != 0 && (int32_t)(_fbUntil - now) <= 0) _fbUntil = 0;
   if (_identifyUntil != 0 && (int32_t)(_identifyUntil - now) > 0) {
     on = ((now / 150) % 2) == 0;          // fast blink: "this is the one"
   } else if (_fbUntil != 0 && (int32_t)(_fbUntil - now) > 0) {

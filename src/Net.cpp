@@ -595,6 +595,7 @@ void Net::apHousekeeping(uint32_t now, bool up) {
     return;
   }
   if (_testing) return;
+  if (_apHoldUntil && (int32_t)(_apHoldUntil - now) <= 0) _apHoldUntil = 0;  // expired: forget it (no 24.8-day flip)
   if (_apHoldUntil && (int32_t)(_apHoldUntil - now) > 0) return;
   if (up) {
     uint32_t sinceUp = now - _connectedAt;

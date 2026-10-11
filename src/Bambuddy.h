@@ -20,6 +20,11 @@ struct PrinterStatus {
   String state;              // IDLE / PREPARE / RUNNING / PAUSE / FINISH / FAILED / ...
   int stgCur = -1;           // Bambu stage number (-1 / 255 = none, 0 = printing)
   String stgName;            // Bambuddy's human-readable stage name
+  // The printer's own plan for the current job's preparation ("stg"), the
+  // list Bambu Studio shows as preparation steps. May still be the previous
+  // job's plan until the printer reports the new one.
+  uint8_t plan[24];
+  uint8_t planLen = 0;
   bool valid = false;
 };
 
@@ -27,6 +32,7 @@ struct PrinterStatus {
 struct NextJob {
   bool found = false;        // a pending job that will start on its own exists
   int id = 0;
+  bool pinned = false;       // queued for this printer (not "Any <model>")
   // "on" = forced, "auto" = the printer decides (skips if done recently)
   String bedLevelling, flowCali, nozzleOffsetCali;
   bool vibrationCali = false;
