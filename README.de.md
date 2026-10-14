@@ -69,9 +69,7 @@ Oberfläche. Das geht auch später jederzeit: Board anstecken, auf der Flash-Sei
    laden“**, den zwei Knöpfen Drucker zuordnen, speichern.
 
 Der API-Key wird in Bambuddy unter *Settings → API Keys* angelegt und braucht die
-Rechte **printers:read** und **printers:clear_plate**. Für die Kalibrier-Vorschau (siehe
-LED-Bedeutung) muss er außerdem **die Warteschlange lesen** dürfen; ohne dieses Recht läuft
-das Board normal weiter, nur die Vorschau ist aus, und die Statusseite sagt warum.
+Rechte **printers:read** und **printers:clear_plate**.
 
 ### Wann das Setup-Netz erscheint und wann es verschwindet
 
@@ -116,55 +114,38 @@ Alles dazwischen bewirkt nichts.
 | aus | kein Drucker zugeordnet (oder Ruhezustand „immer aus“) |
 | folgt dem Kammerlicht | Normalbetrieb (umstellbar auf „immer an“ / „immer aus“) |
 | langsames Blinken (0,4 s) | Platte muss geräumt werden |
-| 3× schnell, Pause, 1× kurz (alle 2,4 s) | Platte muss geräumt werden **und der nächste Job beginnt mit einer Kalibrierung** |
-| langsames Auf- und Abfaden (3 s) | eine Kalibrierung läuft, oder die Platte wurde gerade freigegeben und der nächste Start kalibriert |
+| langsames Auf- und Abfaden (3 s) | der Drucker führt einen **Wartungs-/Kalibrierlauf** aus — einen eigenen Kalibrierjob, nicht den Start eines Drucks |
 | sehr schnelles Blinken | Anfrage an Bambuddy läuft gerade |
 | zwei ruhige Blinker nach dem Druck | Bambuddy hat die Freigabe angenommen |
 | kurzes Flackern nach dem Druck | Freigabe abgelehnt oder nicht zustellbar (kein WLAN, Bambuddy nicht erreichbar, Drucker wartet nicht) |
 | kurzer Blitz alle 2 s | keine Verbindung: kein WLAN oder Bambuddy antwortet nicht |
 | schnelles Blinken auf Knopfdruck in der Oberfläche | „Identify“ — zeigt, welcher Knopf gemeint ist |
 
-**Kalibrier-Anzeige** (Schritt 3 der Weboberfläche, Standard „laufende und erzwungene
-Kalibrierungen“):
+**Wartungs-Anzeige** (Schritt 3 der Weboberfläche, standardmäßig an):
 
-- *Kalibrierung läuft* kommt vom Drucker selbst: Bambuddy meldet die aktuelle Bambu-Phase,
-  und das Board fadet, solange es eine Kalibrierung ist — Bettvermessung (auch
-  Hochtemperatur und beide Phasen), Schwingungskompensation, Motorgeräusch-Unterdrückung,
-  Flussdynamik und Flussrate, Düsenversatz, Bewegungsgenauigkeit (Vision Encoder) sowie
-  Lidar-, Kamera-, Laser- und Schneidmodul-Kalibrierungen. Aufheizen, Referenzfahrt,
-  Düsenreinigung und die automatischen Prüfungen sind keine Kalibrierung und faden nicht.
-- *Kalibrierung steht an* wird aus der Bambuddy-Warteschlange gelesen: der erste wartende
-  Job für diesen Drucker in Warteschlangen-Reihenfolge, so wie ihn Bambuddys Druckerkarte als
-  „Next in queue“ zeigt (Jobs mit manuellem Start oder geplanter Startzeit werden
-  übersprungen). Das ist ein Hinweis: Mit „Shortest Job First“, einem API-Key, der nur die
-  Jobs seines Besitzers sieht, oder einem Job für mehrere Druckermodelle kann Bambuddy einen
-  anderen Job starten. Standardmäßig zählen nur
-  Optionen auf **Ein** (erzwungen) — Bettvermessung, Flusskalibrierung, Düsenversatz. „Auch
-  Auto und Schwingungskompensation“ zählt zusätzlich **Auto**-Optionen und die
-  Schwingungskompensation; weil die in Bambuddy standardmäßig an ist, zählt dann fast jeder
-  Job.
-- Nach einem Druck mit anstehender Kalibrierung fadet die LED vom Freigeben an, bis der Job
-  gestartet ist. Ab dann entscheidet der eigene Plan des Druckers für diesen Job (die Liste
-  der Vorbereitungsschritte, die Bambu Studio anzeigt): Steht keine Kalibrierung darin, wird
-  die LED sofort ruhig; steht eine darin, fadet sie weiter, bis der Drucker 8 Sekunden lang
-  druckt. Sieht der neue Plan genauso aus wie der des fertigen Jobs, kann das Board beide
-  nicht unterscheiden und wartet stattdessen diese 8 Sekunden Druck ab. Außerdem endet das
-  Faden, wenn der Job endet, die Platte erneut geräumt werden muss, innerhalb von 5 Minuten
-  nichts startet, der Drucker eine Minute lang aus Bambuddy verschwunden ist oder spätestens
-  nach 15 Minuten (45 Minuten, wenn der Plan eine Kalibrierung enthält).
-- Vom Drucker gemeldete Kalibrierschritte faden immer. Verliert Bambuddy die Verbindung zum
-  Drucker, endet diese Anzeige, weil dessen zuletzt gemeldete Phase veraltet ist.
+- Das Freigeben der Platte zeigt immer das normale langsame Blinken, egal was der nächste
+  Druck zum Start kalibriert. Bettvermessung, Flusskalibrierung oder Schwingungskompensation
+  zu Beginn eines Drucks gehören zu diesem Druck und zeigen nichts Besonderes.
+- Die LED fadet nur, solange der Drucker einen **eigenen Kalibrierjob** ausführt:
+  Bettvermessung, Schwingungs- und Motorgeräusch-Kalibrierung (`auto_cali_for_user` oder
+  jeder Kalibrier-G-Code von Bambu unter `/usr/...`) und die manuelle Flussdynamik-Kalibrierung
+  (`pa_line_calib_mode`, `pa_pattern_calib_mode`), gestartet aus dem Kalibrier-Tab von Bambu
+  Studio, am Druckerdisplay oder über Bambuddy. Das Board erkennt sie am Jobnamen, genauso wie
+  Bambuddy sie aus dem Archiv heraushält. Die Flusslinie, die ein Druck vor dem Start legt
+  (`auto_pa_line_calib_mode`), gehört zum Druck und fadet nicht. Der Lauf für
+  Bewegungsgenauigkeit / Vision Encoder des H2D nutzt sehr wahrscheinlich ebenfalls eine Datei
+  unter `/usr/...`, das ist aber noch nicht bestätigt: Fadet er nicht, zeigt die Statusseite
+  den gemeldeten Jobnamen (*Job: …* unter dem Knopf), und der lässt sich nachtragen.
+- Verliert Bambuddy die Verbindung zum Drucker, endet das Faden, weil dessen zuletzt
+  gemeldeter Job veraltet ist. Die Statusseite zeigt „Wartung läuft: <Phase>“ und während
+  jedes Jobs die aktuelle Phase.
+- Ein Muster für „nach dem Freigeben steht ein Wartungslauf an“ braucht eine Kalibrierung,
+  die Bambuddy selbst einplant; das ist in
+  [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127) gewünscht. Sobald
+  Bambuddy so eine Kalibrierung ausführt, zeigt das Faden sie bereits an.
 - 90 Sekunden lang nach einem erfolgreichen Tastendruck fragt das Board diesen Drucker
   mindestens alle 2 Sekunden bei Bambuddy ab, damit der Jobstart schnell an der LED ankommt
   (nicht, solange Bambuddy das Board mit HTTP 429 drosselt).
-- Die Statusseite nennt den Warteschlangen-Job hinter der Vorschau (*danach Kalibrierung
-  (Fluss · Job #57)*, bei Jobs, die nicht fest diesem Drucker zugeordnet sind, zusätzlich
-  *· beliebiger Drucker des Modells*); dort lohnt der Blick, wenn Vorschau und tatsächlicher
-  Start auseinanderliegen.
-- Eine Kalibrierung, die Bambuddy selbstständig zwischen zwei Drucken einplant, gibt es
-  noch nicht; sie ist in [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127)
-  gewünscht. Sobald Bambuddy sie ausführt, zeigt das Faden sie schon an, weil es die Phase
-  vom Drucker liest.
 
 ## Diagnose
 

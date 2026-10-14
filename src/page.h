@@ -94,9 +94,9 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
   <div class="row"><select id="p1"><option value="0" data-t="optNoPrinter">— kein Drucker —</option></select><button class="sec icon" onclick="ident(1)">&#128294;</button></div>
   <label data-t="lIdle">LED im Ruhezustand</label>
   <select id="idleLed"><option value="0" data-t="optIdle0">folgt dem Kammerlicht</option><option value="1" data-t="optIdle1">immer an</option><option value="2" data-t="optIdle2">immer aus</option></select>
-  <label data-t="lCali">Kalibrier-Anzeige</label>
-  <select id="caliMode"><option value="1" data-t="optCali1">laufende und erzwungene Kalibrierungen</option><option value="2" data-t="optCali2">auch „Auto“ und Schwingungskompensation</option><option value="0" data-t="optCali0">aus</option></select>
-  <small data-t="hintCali">Platte räumen und danach Kalibrierung: 3× schnell, 1× kurz. Freigegeben oder Kalibrierung läuft: langsames Auf- und Abfaden. „Erzwungen“ heißt im nächsten Job auf „Ein“ gestellt; „Auto“ überlässt dem Drucker, ob er kalibriert. Die Vorschau braucht Leserechte des API-Keys auf die Warteschlange.</small>
+  <label data-t="lCali">Wartungs-Anzeige</label>
+  <select id="caliMode"><option value="1" data-t="optCali1">an</option><option value="0" data-t="optCali0">aus</option></select>
+  <small data-t="hintCali">Langsames Auf- und Abfaden, solange der Drucker einen Wartungs-/Kalibrierlauf ausführt (eigener Kalibrierjob, nicht der Start eines Drucks). Das Freigeben der Platte zeigt immer das normale Blinken.</small>
   <button onclick="saveAll('m3')" data-t="bSave">Speichern</button>
   <div id="m3" class="msg"></div>
   <small data-t="hintIdent">Die Taschenlampe lässt den passenden Knopf kurz blinken. Speichern übernimmt auch Adresse, Key und Intervall aus Schritt 2.</small>
@@ -150,9 +150,9 @@ bLoad:'Verbindung testen & Drucker laden',chkApi:'Bambuddy-Abfrage aktiv',lPoll:
 hintApi:'Zum Eingrenzen von Störungen abschaltbar: Das Board bleibt im WLAN erreichbar, fragt aber keine Druckerdaten ab.',
 s3:'3 · Knöpfe zuordnen',lBtnA:'Knopf A',lBtnB:'Knopf B',optNoPrinter:'— kein Drucker —',lIdle:'LED im Ruhezustand',
 optIdle0:'folgt dem Kammerlicht',optIdle1:'immer an',optIdle2:'immer aus',bSave:'Speichern',
-lCali:'Kalibrier-Anzeige',optCali1:'laufende und erzwungene Kalibrierungen',optCali2:'auch „Auto“ und Schwingungskompensation',optCali0:'aus',
-hintCali:'Platte räumen und danach Kalibrierung: 3× schnell, 1× kurz. Freigegeben oder Kalibrierung läuft: langsames Auf- und Abfaden. „Erzwungen“ heißt im nächsten Job auf „Ein“ gestellt; „Auto“ überlässt dem Drucker, ob er kalibriert. Die Vorschau braucht Leserechte des API-Keys auf die Warteschlange.',
-st_cali:'Kalibrierung: %1',st_caliGeneric:'Kalibrierung läuft',st_released:'freigegeben, Kalibrierung folgt',st_caliAhead:'danach Kalibrierung (%1)',r_queue:'Warteschlange',
+lCali:'Wartungs-Anzeige',optCali1:'an',optCali0:'aus',
+hintCali:'Langsames Auf- und Abfaden, solange der Drucker einen Wartungs-/Kalibrierlauf ausführt (eigener Kalibrierjob, nicht der Start eines Drucks). Das Freigeben der Platte zeigt immer das normale Blinken.',
+st_maint:'Wartung läuft: %1',st_maintGeneric:'Wartung läuft',st_stage:'%1',st_job:'Job: %1',
 hintIdent:'Die Taschenlampe lässt den passenden Knopf kurz blinken. Speichern übernimmt auch Adresse, Key und Intervall aus Schritt 2.',
 s4:'4 · Status & Diagnose',bTestA:'Knopf A jetzt testen (Platte freigeben)',bTestB:'Knopf B jetzt testen (Platte freigeben)',
 hintTest:'Der Test löst denselben Aufruf aus wie ein Tastendruck und zeigt Bambuddys Antwort im Klartext. „Nichts zu räumen“ heißt: Verbindung OK, aber kein Druck wartet auf die Freigabe.',
@@ -196,9 +196,9 @@ bLoad:'Test connection & load printers',chkApi:'Bambuddy polling active',lPoll:'
 hintApi:'Can be switched off to isolate problems: the board stays reachable on Wi-Fi but does not poll printer data.',
 s3:'3 · Assign buttons',lBtnA:'Button A',lBtnB:'Button B',optNoPrinter:'— no printer —',lIdle:'LED when idle',
 optIdle0:'follows the chamber light',optIdle1:'always on',optIdle2:'always off',bSave:'Save',
-lCali:'Calibration display',optCali1:'running and forced calibrations',optCali2:'also “auto” and vibration compensation',optCali0:'off',
-hintCali:'Plate to clear and a calibration next: 3 quick flashes, 1 short. Released or calibrating: slow fade up and down. “Forced” means set to “On” in the next job; “auto” leaves it to the printer whether it calibrates. The preview needs the API key to be allowed to read the queue.',
-st_cali:'calibrating: %1',st_caliGeneric:'calibrating',st_released:'released, calibration next',st_caliAhead:'then calibration (%1)',r_queue:'Queue',
+lCali:'Maintenance display',optCali1:'on',optCali0:'off',
+hintCali:'Slow fade up and down while the printer runs a maintenance / calibration job (its own calibration job, not the start of a print). Releasing the plate always shows the normal blink.',
+st_maint:'maintenance running: %1',st_maintGeneric:'maintenance running',st_stage:'%1',st_job:'job: %1',
 hintIdent:'The flashlight makes the matching button blink briefly. Saving also stores address, key and interval from step 2.',
 s4:'4 · Status & diagnostics',bTestA:'Test button A now (clear plate)',bTestB:'Test button B now (clear plate)',
 hintTest:'The test fires the same call as a real button press and shows Bambuddy’s answer in plain text. “Nothing to clear” means: connection OK, but no print is waiting to be acknowledged.',
@@ -451,16 +451,15 @@ function render(d){
       sel.value=String(s.printerId)}
     var t;
     if(s.printerId>0){t=T('st_printer',s.printerId)+' · '+(s.noLink?dot('r')+T('st_noLink'):(s.online?dot('g')+T('st_online'):dot('y')+T('st_offline')))+(s.state?' · '+esc(s.state):'')+' · '+(s.awaiting?'<b>'+T('st_await')+'</b>':T('st_ready'))+' · '+T('st_light',T(s.light?'on':'off'));
-      if(s.cali)t+='<br>'+dot('y')+(s.stage?T('st_cali',esc(s.stage)):T('st_caliGeneric'));
-      else if(s.caliReleased)t+='<br>'+dot('y')+T('st_released');
-      if(s.caliAhead)t+='<br><b>'+T('st_caliAhead',esc(s.caliWhat))+'</b>';
+      if(s.maint)t+='<br>'+dot('y')+(s.stage?T('st_maint',esc(s.stage)):T('st_maintGeneric'));
+      else if(s.stage)t+='<br>'+T('st_stage',esc(s.stage));
+      if(s.job)t+='<br><small style="display:inline;margin:0">'+T('st_job',esc(s.job))+'</small>';
       if(s.error)t+='<br><span style="color:var(--err)">'+esc(s.error)+'</span>'}
     else t=T('st_none');
     h+=row(T('r_btn',i?'B':'A'),t);
   });
   var bb=d.apiEnabled===false?'<b>'+T('bb_off')+'</b>':(!d.host?T('bb_unconf'):(d.lastOkAgo<0?T('bb_none'):(d.lastOkAgo<30?dot('g')+T('bb_ok'):dot('r')+T('bb_last',fmtS(d.lastOkAgo)))));
   h+=row('Bambuddy',bb+(d.host?' · '+esc(d.host):''));
-  if(d.queueNote)h+=row(T('r_queue'),'<span style="color:var(--warn)">'+esc(d.queueNote)+'</span>');
   h+=row(T('r_polls'),T('r_pollsV',d.polls,d.errors));
   if(d.lastError)h+=row(T('r_lastErr'),'<span style="color:var(--err)">'+esc(d.lastError)+'</span>');
   if(d.lastClear)h+=row(T('r_lastClear'),esc(d.lastClear));

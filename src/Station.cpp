@@ -7,7 +7,6 @@ static const uint32_t LONG_PRESS_MS = 5000;   // held this long: open the setup 
 static const uint16_t FULL = 1023;            // 10-bit PWM
 static const uint32_t PWM_HZ = 5000;          // well above flicker, fine for a plain LED
 static const uint32_t BREATHE_MS = 3000;      // one fade up and down
-static const uint32_t CODE_MS = 2400;         // one "3 quick + 1 short" cycle
 
 void Station::begin(int idx, int ledPin, int buttonPin, int printerId_) {
   index = idx;
@@ -95,15 +94,6 @@ static uint16_t breathe(uint32_t now) {
   return (uint16_t)level;
 }
 
-// "3 quick flashes, pause, 1 short flash, long pause": distinct from every
-// regular blink, readable from across the room.
-static bool calibrationCode(uint32_t now) {
-  uint32_t p = now % CODE_MS;
-  if (p < 600) return (p / 120) % 2 == 0;  // on 0-120, 240-360, 480-600
-  if (p >= 1000 && p < 1090) return true;  // the short one
-  return false;
-}
-
 void Station::updateLed(uint32_t now) {
   if (_led < 0) return;
   bool on;
@@ -123,11 +113,9 @@ void Station::updateLed(uint32_t now) {
     on = ((now / 80) % 2) == 0;           // very fast: request in flight
   } else if (noLink) {
     on = (now % 2000) < 70;               // heartbeat blip: no connection
-  } else if (caliRunning || caliReleased) {
-    writeLevel(breathe(now));             // calibrating (or about to)
+  } else if (maintenance) {
+    writeLevel(breathe(now));             // maintenance calibration running
     return;
-  } else if (awaiting && caliAhead) {
-    on = calibrationCode(now);            // plate to clear, then a calibration
   } else if (awaiting) {
     on = ((now / 400) % 2) == 0;          // slow blink: plate needs clearing
   } else if (idleMode == IDLE_ON) {

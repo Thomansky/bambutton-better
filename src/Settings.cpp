@@ -77,7 +77,7 @@ void Settings::load() {
   if (idleLed > IDLE_OFF) idleLed = IDLE_FOLLOW_LIGHT;
   if (lang > LANG_EN) lang = LANG_DE;
   if (apTimeoutMin > 120) apTimeoutMin = 15;
-  if (caliMode > 2) caliMode = 1;
+  if (caliMode > 1) caliMode = 1;  // 2.2's "also auto" (2) means on
   if (apPass.length() > 0 && apPass.length() < 8) apPass = "";
   if (apPass.length() > 63) apPass = apPass.substring(0, 63);
 }

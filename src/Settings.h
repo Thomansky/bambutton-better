@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 #define STATION_COUNT 2
-#define FW_VERSION "2.2.1"
+#define FW_VERSION "2.3.0"
 
 struct StationCfg {
   int printerId = 0;  // 0 = no printer assigned
@@ -42,10 +42,8 @@ class Settings {
   // press on any button, button A at boot, the web UI or the flash page
   // (USB) open it again.
   uint8_t apTimeoutMin = 15;
-  // Calibration patterns on the LED: 0 = off, 1 = a running calibration plus
-  // the next job's *forced* calibrations (default), 2 = also "auto" options
-  // and vibration compensation (on by default in Bambuddy, so with 2 almost
-  // every job counts).
+  // Fade the LED while the printer runs a maintenance calibration (its own
+  // calibration job, not the start of a print): 0 = off, 1 = on (default).
   uint8_t caliMode = 1;
 
   void load();

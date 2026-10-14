@@ -20,22 +20,9 @@ struct PrinterStatus {
   String state;              // IDLE / PREPARE / RUNNING / PAUSE / FINISH / FAILED / ...
   int stgCur = -1;           // Bambu stage number (-1 / 255 = none, 0 = printing)
   String stgName;            // Bambuddy's human-readable stage name
-  // The printer's own plan for the current job's preparation ("stg"), the
-  // list Bambu Studio shows as preparation steps. May still be the previous
-  // job's plan until the printer reports the new one.
-  uint8_t plan[24];
-  uint8_t planLen = 0;
+  String gcodeFile;          // the running job's file ("/usr/etc/print/…" for the printer's own)
+  String subtaskName;        // the running job's name
   bool valid = false;
-};
-
-// Calibrations the next queued job on a printer will run at its start.
-struct NextJob {
-  bool found = false;        // a pending job that will start on its own exists
-  int id = 0;
-  bool pinned = false;       // queued for this printer (not "Any <model>")
-  // "on" = forced, "auto" = the printer decides (skips if done recently)
-  String bedLevelling, flowCali, nozzleOffsetCali;
-  bool vibrationCali = false;
 };
 
 class Bambuddy {
@@ -45,9 +32,6 @@ class Bambuddy {
   // … or the stored configuration.
   ApiResult getStatus(int printerId, PrinterStatus &out);
   ApiResult clearPlate(int printerId);
-  // First pending queue job for this printer in queue order, as Bambuddy's
-  // printer card shows it (manual-start and scheduled jobs skipped).
-  ApiResult getNextJob(int printerId, NextJob &out);
 
  private:
   // With streamDoc/filter set, a 2xx body is parsed straight from the socket

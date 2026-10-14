@@ -68,9 +68,7 @@ Wi-Fi". Then continue with step 4 below.
    printers"**, assign printers to the two buttons, save.
 
 The API key is created in Bambuddy under *Settings → API Keys* and needs the permissions
-**printers:read** and **printers:clear_plate**. For the calibration preview (see LED
-meaning) it also needs to be allowed to **read the queue**; without that the board still
-works, the preview is just off and the status page says why.
+**printers:read** and **printers:clear_plate**.
 
 ### When the setup network appears and when it disappears
 
@@ -114,49 +112,38 @@ nothing.
 | off | no printer assigned (or idle mode "always off") |
 | follows the chamber light | normal operation (switchable to "always on" / "always off") |
 | slow blink (0.4 s) | plate needs clearing |
-| 3 quick flashes, pause, 1 short flash (2.4 s cycle) | plate needs clearing **and the next job starts with a calibration** |
-| slow fade up and down (3 s) | a calibration is running, or the plate was just released and the next start calibrates |
+| slow fade up and down (3 s) | the printer runs a **maintenance calibration** — its own calibration job, not the start of a print |
 | very fast blink | request to Bambuddy in flight |
 | two calm blinks after a press | Bambuddy accepted the acknowledgement |
 | short flicker after a press | rejected or undeliverable (no Wi-Fi, Bambuddy unreachable, printer not waiting) |
 | short flash every 2 s | no link: no Wi-Fi or Bambuddy not answering |
 | fast blink on request from the UI | "identify" — shows which button is meant |
 
-**Calibration display** (step 3 in the web UI, default "running and forced calibrations"):
+**Maintenance display** (step 3 in the web UI, on by default):
 
-- *Calibration running* comes from the printer itself: Bambuddy reports the current Bambu
-  stage, and the board fades while it is a calibration — bed levelling (also high-temperature
-  and both phases), vibration compensation, motor noise cancellation, dynamic flow and flow
-  ratio, nozzle offset, motion precision / accuracy (Vision Encoder), lidar, camera, laser and
-  cutting-module calibrations. Heating, homing, nozzle cleaning and the automatic checks are
-  not calibrations and do not fade.
-- *Calibration ahead* is read from the Bambuddy queue: the first pending job for this printer
-  in queue order, as Bambuddy's printer card shows it as "Next in queue" (jobs with manual
-  start or a scheduled time are skipped). It is a hint: with shortest-job-first, an API key
-  that only sees its owner's jobs, or a job for several printer models, Bambuddy may start a
-  different job. By default only options set to **On**
-  (forced) count — bed levelling, flow calibration, nozzle offset. "Also auto and vibration
-  compensation" counts **Auto** options and vibration compensation too; since vibration
-  compensation is on by default in Bambuddy, almost every job then counts.
-- After a press with a calibration ahead the LED fades from the release until the job has
-  started. From then on the printer's own plan for that job decides (the list of preparation
-  steps Bambu Studio shows): without a calibration in it the LED turns steady right away, with
-  one it keeps fading until the printer has been printing for 8 seconds. If the new plan looks
-  exactly like the finished job's, the board cannot tell them apart and waits for those
-  8 seconds of printing instead. The fade also stops when the job ends, the plate gate comes
-  up again, nothing starts within 5 minutes, the printer has been gone from Bambuddy for a
-  minute, or at the latest after 15 minutes (45 minutes once the plan shows a calibration).
-- Calibration stages the printer reports always fade. If the printer drops off Bambuddy's
-  connection, that display ends, because its last reported stage is stale.
+- Releasing the plate always shows the normal slow blink, whatever the next print calibrates
+  when it starts. Bed levelling, flow calibration or vibration compensation at the start of a
+  print are part of that print and show nothing special.
+- The LED fades only while the printer runs a calibration **job of its own**: bed levelling,
+  vibration and motor-noise calibration (`auto_cali_for_user`, or any of Bambu's own
+  calibration gcode under `/usr/...`) and the manual flow dynamics calibration
+  (`pa_line_calib_mode`, `pa_pattern_calib_mode`), started from Bambu Studio's calibration
+  tab, the printer's screen or Bambuddy. The board recognises them by job name, the same way
+  Bambuddy keeps them out of the archive. The flow line a print lays down before it starts
+  (`auto_pa_line_calib_mode`) belongs to the print and does not fade. The H2D's motion
+  precision / Vision Encoder run most likely uses a `/usr/...` file as well, but that is not
+  confirmed yet: if it does not fade, the status page shows the job name it reports (*job:
+  …* under the button), and that name can be added.
+- A printer that drops off Bambuddy's connection stops the fade, because its last reported job
+  is stale. The status page shows "maintenance running: <stage>" and, during any job, the
+  current stage.
+- A pattern for "a maintenance run is due once the plate is released" needs Bambuddy to
+  schedule calibrations itself, which is requested in
+  [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127). Once Bambuddy runs
+  such a calibration, the fade already shows it.
 - For 90 seconds after a press the board asks Bambuddy about that printer at least every
   2 seconds, so the job start reaches the LED quickly (not while Bambuddy throttles the board
   with HTTP 429).
-- The status page names the queue job behind the preview (*then calibration (flow · Job
-  #57)*, plus *· any printer of the model* for jobs not pinned to this printer); that is the
-  place to look when the preview and the actual start disagree.
-- A calibration that Bambuddy schedules on its own between prints does not exist yet; it is
-  requested in [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127). Once
-  Bambuddy runs it, the fade already shows it, because it reads the stage from the printer.
 
 ## Diagnostics
 

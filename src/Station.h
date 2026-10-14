@@ -15,11 +15,9 @@
 //   feedback    2 calm blinks = accepted, 1.5 s flicker = rejected/failed
 //   busy         80 ms blink                     clear-plate request in flight
 //   no link     short blip every 2 s             no Wi-Fi / Bambuddy unreachable
-//   calibrating slow fade up and down (3 s)      a calibration is running, or the
-//                                                plate was released and the next
-//                                                start calibrates
-//   cali ahead  3 quick flashes, pause, 1 short  plate needs clearing AND the next
-//               flash, long pause (2.4 s cycle)  job starts with a calibration
+//   maintenance slow fade up and down (3 s)      the printer runs a maintenance
+//                                                calibration (its own job, not
+//                                                the start of a print)
 //   awaiting    400 ms blink                     plate needs clearing
 //   idle        chamber light / on / off         (configurable)
 class Station {
@@ -44,9 +42,7 @@ class Station {
   volatile bool busy = false;      // a clear-plate call is in flight
   volatile bool noLink = false;    // Wi-Fi down or Bambuddy not answering
   volatile bool online = true;     // printer connected to Bambuddy
-  volatile bool caliAhead = false;     // next job's start calibrates (plate still to clear)
-  volatile bool caliRunning = false;   // printer reports a calibration stage right now
-  volatile bool caliReleased = false;  // released; the start (with calibration) is on its way
+  volatile bool maintenance = false;   // the printer runs its own calibration job
 
  private:
   void writeLevel(uint16_t level);  // 0..1023
