@@ -64,11 +64,14 @@ Wi-Fi". Then continue with step 4 below.
    IP shown). The setup network closes by itself once you have left it (90 s after
    connecting at the earliest, 5 minutes at the latest), or immediately via the button
    on the page.
-5. Enter the Bambuddy address (`IP:port`) and API key, **"Test connection & load
-   printers"**, assign printers to the two buttons, save.
+5. Enter the Bambuddy address (`IP:port`) and API key, **"Test, save & load printers"**,
+   assign printers to the two buttons, save. A test that succeeds stores address and key right
+   away and shows which rights Bambuddy grants the key.
 
-The API key is created in Bambuddy under *Settings → API Keys* and needs the permissions
-**printers:read** and **printers:clear_plate**.
+The API key is created in Bambuddy under *Settings → API Keys*. It needs the switches
+**Read Status** (status polls) and **Control Printer** (clearing the plate; off by default on a
+new key). The status page shows the first characters of the stored key (`bb_xxxxx…`), the same
+prefix Bambuddy lists for each key, so you can tell which key the board uses.
 
 ### When the setup network appears and when it disappears
 
@@ -181,8 +184,15 @@ health line every 30 s (heap, RSSI, setup network, polls) and every Bambuddy err
   (default `bambutton`; a new name shows up in the router after the next connection).
 
 **Bambuddy errors**
-- *HTTP 401/403*: API key wrong or lacking the permissions `printers:read` /
-  `printers:clear_plate`.
+- *HTTP 401*: Bambuddy does not accept the key at all — unknown, disabled, expired or deleted
+  (deleting the user who owns it deletes the key too; so does restoring an older database).
+  It is never a missing right.
+  Compare the key prefix on the status page with *Settings → API Keys*, create a new key if
+  needed and enter it with "Test, save & load printers". A single 401 that is marked "working
+  again since then" was a brief hiccup on Bambuddy's side.
+- *HTTP 403*: the key is valid but lacks a right, or its owner's account is deactivated; the
+  message names the reason. Status needs **Read Status**, the button needs **Control Printer**.
+- *HTTP 503*: Bambuddy could not check the key for a moment; it recovers by itself.
 - *HTTP 404*: the address does not point at Bambuddy or the printer ID no longer exists.
 - *HTTP 400 on test*: not an error — the printer is not waiting for a plate clear.
 - *HTTP 429*: Bambuddy limits requests (100/min); the board automatically switches to a

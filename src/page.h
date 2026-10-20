@@ -55,7 +55,7 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
     <input id="ssidm" class="hide" data-p="pSsid" placeholder="WLAN-Name (SSID)" style="margin-top:8px">
     <label data-t="lPw">Passwort</label>
     <div class="row">
-      <input id="pw" type="password" data-p="pPw" placeholder="WLAN-Passwort (leer = offenes Netz)">
+      <input id="pw" type="password" autocomplete="new-password" data-p="pPw" placeholder="WLAN-Passwort (leer = offenes Netz)">
       <button class="sec icon" onclick="togglePw()">&#128065;</button>
     </div>
     <label data-t="lHost">Gerätename im Netzwerk</label>
@@ -77,8 +77,8 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
   <label data-t="lAddr">Adresse (IP:Port)</label>
   <input id="host" data-p="pAddr" placeholder="z. B. 192.168.1.50:8000" inputmode="url">
   <label data-t="lKey">API-Key</label>
-  <input id="key" type="password" data-p="pKey" placeholder="API-Key (Rechte: printers:read, printers:clear_plate)">
-  <button onclick="loadPrinters()" data-t="bLoad">Verbindung testen &amp; Drucker laden</button>
+  <input id="key" type="password" autocomplete="new-password" spellcheck="false" data-p="pKey" placeholder="API-Key (Rechte: Read Status, Control Printer)">
+  <button onclick="loadPrinters()" data-t="bLoad">Testen, speichern &amp; Drucker laden</button>
   <label class="chk"><input type="checkbox" id="apiOn"> <span data-t="chkApi">Bambuddy-Abfrage aktiv</span></label>
   <label data-t="lPoll">Abfrageintervall</label>
   <select id="pollMs"><option value="2000">2 s</option><option value="3000">3 s</option><option value="5000">5 s</option><option value="10000">10 s</option><option value="30000">30 s</option></select>
@@ -118,7 +118,7 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
     <select id="txPower"><option value="34" data-t="optTx34">8,5 dBm – empfohlen für ESP32-C3 Super Mini</option><option value="44">11 dBm</option><option value="52">13 dBm</option><option value="60">15 dBm</option><option value="68">17 dBm</option><option value="78" data-t="optTx78">19,5 dBm – Maximum</option><option value="20">5 dBm</option></select>
     <small data-t="hintTx">Die Antenne des Super Mini verträgt keine volle Leistung: mit 19,5 dBm bricht die Verbindung oft ab oder kommt gar nicht zustande. Erst bei sehr großer Entfernung schrittweise erhöhen.</small>
     <label data-t="lApPass">Passwort für das Setup-Netz „Bambutton-Setup“</label>
-    <input id="apPass" type="password" data-p="pApPass" placeholder="leer = offenes Setup-Netz (8–63 Zeichen)">
+    <input id="apPass" type="password" autocomplete="new-password" data-p="pApPass" placeholder="leer = offenes Setup-Netz (8–63 Zeichen)">
     <label data-t="lApTimeout">Setup-Netz ohne Heimnetz automatisch schließen nach</label>
     <select id="apTimeout"><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option><option value="0" data-t="optNever">nie</option></select>
     <small data-t="hintApTimeout">Gilt, wenn das Heimnetz nicht erreichbar ist. Wieder öffnen: einen Knopf 5 Sekunden halten, Knopf A beim Einschalten, hier per Schaltfläche oder per USB über die Flash-Seite. Bei bestehender Heimnetz-Verbindung schließt es ohnehin nach 90 s.</small>
@@ -145,8 +145,8 @@ pSsid:'WLAN-Name (SSID)',lPw:'Passwort',pPw:'WLAN-Passwort (leer = offenes Netz)
 linkBlind:'Ohne Test speichern und neu starten',linkForget:'WLAN-Daten löschen',
 hintWifi:'Nur 2,4-GHz-Netze. Beim Verbinden bleibt dein Handy im Setup-Netz und sieht das Ergebnis; die Verbindung kann dabei ein paar Sekunden aussetzen – einfach warten. Schließt sich die Setup-Ansicht des Handys dabei, einfach wieder öffnen: das Ergebnis steht dann hier.',
 bFinish:'Setup-Netz jetzt schließen',s2:'2 · Bambuddy',lAddr:'Adresse (IP:Port)',pAddr:'z. B. 192.168.1.50:8000',lKey:'API-Key',
-pKey:'API-Key (Rechte: printers:read, printers:clear_plate)',pKeySet:'API-Key gespeichert – nur zum Ändern eintragen',
-bLoad:'Verbindung testen & Drucker laden',chkApi:'Bambuddy-Abfrage aktiv',lPoll:'Abfrageintervall',
+pKey:'API-Key (Rechte: Read Status, Control Printer)',pKeySet:'gespeichert: %1… – nur zum Ändern eintragen',
+bLoad:'Testen, speichern & Drucker laden',chkApi:'Bambuddy-Abfrage aktiv',lPoll:'Abfrageintervall',
 hintApi:'Zum Eingrenzen von Störungen abschaltbar: Das Board bleibt im WLAN erreichbar, fragt aber keine Druckerdaten ab.',
 s3:'3 · Knöpfe zuordnen',lBtnA:'Knopf A',lBtnB:'Knopf B',optNoPrinter:'— kein Drucker —',lIdle:'LED im Ruhezustand',
 optIdle0:'folgt dem Kammerlicht',optIdle1:'immer an',optIdle2:'immer aus',bSave:'Speichern',
@@ -172,7 +172,7 @@ done_html:'<b>Verbunden mit „%1“.</b><br>IP-Adresse: <b>%2</b><br>Name: <b>h
 m_closed:'Setup-Netz geschlossen.',m_closing:'Setup-Netz wird geschlossen …',m_armBlind:'Speichert ohne Verbindungstest und startet neu',m_arm:'%1 – zum Bestätigen noch einmal klicken.',
 m_savedBlind:'Gespeichert – das Board startet neu und verbindet sich. Klappt das nicht, erscheint „Bambutton-Setup“ nach etwa 30 s wieder.',m_savedReboot:'Gespeichert – das Board startet neu.',
 m_armForget:'Löscht die WLAN-Daten und startet ins Setup-Netz',m_forgot:'Gelöscht – Neustart, danach „Bambutton-Setup“.',m_portal:'Setup-Netz „%1“ ist jetzt 10 Minuten offen (http://192.168.4.1/).',
-m_timeout:'Zeitüberschreitung',m_bbConnecting:'Verbinde mit Bambuddy …',m_printers:'%1 Drucker geladen (%2 ms). Jetzt in Schritt 3 die Knöpfe zuordnen und speichern.',
+m_timeout:'Zeitüberschreitung',m_bbConnecting:'Verbinde mit Bambuddy …',m_printers:'%1 Drucker geladen (%2 ms). Jetzt in Schritt 3 die Knöpfe zuordnen und speichern.',m_keySaved:'Adresse und Key sind gespeichert.',m_keyRights:'Key von „%1“: Read Status %2, Control Printer %3.',m_keyNoClear:'Ohne „Control Printer“ kann der Knopf die Platte nicht freigeben – in Bambuddy beim Key einschalten.',m_keyNoRead:'Ohne „Read Status“ kann das Board den Drucker nicht abfragen – in Bambuddy beim Key einschalten.',m_authOff:'Hinweis: Bambuddy prüft gerade keine Keys (Anmeldung aus), und diesen Key kennt Bambuddy nicht. Wird die Anmeldung eingeschaltet, geht er nicht mehr.',yes:'✓',no:'✗',
 m_saving:'Speichere …',m_saved:'Gespeichert.',m_saveErr:'Fehler beim Speichern.',m_sendClear:'Sende clear-plate für Knopf %1 an Bambuddy …',
 m_clearOk:'Erfolg – HTTP %1 nach %2 ms. Bambuddy hat die Platte freigegeben.',m_clearNa:'Verbindung OK – %1. Kein Fehler: der Knopf wirkt nur, wenn ein Druck fertig ist und Bambuddy auf die Freigabe wartet.',
 m_clearFail:'Fehlgeschlagen: %1',m_reboot:'Neustart …',m_pickFw:'Bitte zuerst eine firmware.bin auswählen.',m_uploading:'Lade %1 kB hoch – nicht trennen …',
@@ -183,7 +183,7 @@ r_ap:'Setup-Netz',r_apOpen:'„%1“ offen (%2 %3, %4)',dev1:'Gerät',devN:'Ger�
 w_last:'Letzter Verbindungsversuch: %1',w_retry:'Das Board versucht weiter, „%1“ zu erreichen (bisher %2 Versuche). Solange keine Verbindung steht, bleibt das Setup-Netz offen; sobald sie steht, schließt es sich von selbst.',w_lastErr:' Letzter Fehler: %1',
 st_printer:'Drucker %1',st_noLink:'keine Verbindung',st_online:'online',st_offline:'Drucker offline',st_await:'Platte räumen',st_ready:'bereit',st_light:'Licht %1',on:'an',off:'aus',st_none:'kein Drucker zugeordnet',r_btn:'Knopf %1',
 bb_off:'abgeschaltet',bb_unconf:'nicht konfiguriert',bb_none:'noch keine Antwort',bb_ok:'erreichbar',bb_last:'letzte Antwort vor %1',r_polls:'Abfragen',r_pollsV:'%1 (%2 Fehler)',
-r_lastErr:'Letzter Fehler',r_lastClear:'Letztes clear-plate',r_board:'Board',r_boardV:'läuft seit %1 · %2 kB frei'
+r_lastErr:'Letzter Fehler',r_errAgo:' (vor %1)',r_errOver:' – seitdem wieder OK',bb_fails:'Fehler bei Knopf %1',r_lastClear:'Letztes clear-plate',r_board:'Board',r_boardV:'läuft seit %1 · %2 kB frei'
 },en:{
 lead_loading:'Loading …',offline:'No answer from the board. Is your device still on the right Wi-Fi network?',
 s1:'1 · Wi-Fi',wifiSetup:'Set up Wi-Fi',wifiChange:'Change Wi-Fi',lNet:'Network',optChoose:'— choose —',optManual:'other network (manual) …',
@@ -191,8 +191,8 @@ pSsid:'Network name (SSID)',lPw:'Password',pPw:'Wi-Fi password (empty = open net
 linkBlind:'Save without testing and restart',linkForget:'Forget Wi-Fi',
 hintWifi:'2.4 GHz networks only. While connecting, your phone stays on the setup network and sees the result; the connection may drop for a few seconds – just wait. If the phone closes its setup view, simply reopen it: the result will be shown here.',
 bFinish:'Close setup network now',s2:'2 · Bambuddy',lAddr:'Address (IP:port)',pAddr:'e.g. 192.168.1.50:8000',lKey:'API key',
-pKey:'API key (permissions: printers:read, printers:clear_plate)',pKeySet:'API key stored – enter only to change it',
-bLoad:'Test connection & load printers',chkApi:'Bambuddy polling active',lPoll:'Poll interval',
+pKey:'API key (permissions: Read Status, Control Printer)',pKeySet:'stored: %1… – enter only to change it',
+bLoad:'Test, save & load printers',chkApi:'Bambuddy polling active',lPoll:'Poll interval',
 hintApi:'Can be switched off to isolate problems: the board stays reachable on Wi-Fi but does not poll printer data.',
 s3:'3 · Assign buttons',lBtnA:'Button A',lBtnB:'Button B',optNoPrinter:'— no printer —',lIdle:'LED when idle',
 optIdle0:'follows the chamber light',optIdle1:'always on',optIdle2:'always off',bSave:'Save',
@@ -218,7 +218,7 @@ done_html:'<b>Connected to “%1”.</b><br>IP address: <b>%2</b><br>Name: <b>ht
 m_closed:'Setup network closed.',m_closing:'Closing the setup network …',m_armBlind:'Saves without a connection test and restarts',m_arm:'%1 – click again to confirm.',
 m_savedBlind:'Saved – the board restarts and connects. If that fails, “Bambutton-Setup” reappears after about 30 s.',m_savedReboot:'Saved – the board is restarting.',
 m_armForget:'Erases the Wi-Fi credentials and restarts into the setup network',m_forgot:'Erased – restarting, then “Bambutton-Setup”.',m_portal:'Setup network “%1” is now open for 10 minutes (http://192.168.4.1/).',
-m_timeout:'Timeout',m_bbConnecting:'Connecting to Bambuddy …',m_printers:'%1 printers loaded (%2 ms). Now assign the buttons in step 3 and save.',
+m_timeout:'Timeout',m_bbConnecting:'Connecting to Bambuddy …',m_printers:'%1 printers loaded (%2 ms). Now assign the buttons in step 3 and save.',m_keySaved:'Address and key are saved.',m_keyRights:'Key of “%1”: Read Status %2, Control Printer %3.',m_keyNoClear:'Without “Control Printer” the button cannot clear the plate – enable it for the key in Bambuddy.',m_keyNoRead:'Without “Read Status” the board cannot poll the printer – enable it for the key in Bambuddy.',m_authOff:'Note: Bambuddy is not checking keys right now (login off), and it does not know this key. Once login is switched on, it stops working.',yes:'✓',no:'✗',
 m_saving:'Saving …',m_saved:'Saved.',m_saveErr:'Error while saving.',m_sendClear:'Sending clear-plate for button %1 to Bambuddy …',
 m_clearOk:'Success – HTTP %1 after %2 ms. Bambuddy has cleared the plate.',m_clearNa:'Connection OK – %1. Not an error: the button only acts when a print is finished and Bambuddy waits for the acknowledgement.',
 m_clearFail:'Failed: %1',m_reboot:'Restarting …',m_pickFw:'Please choose a firmware.bin first.',m_uploading:'Uploading %1 kB – do not disconnect …',
@@ -229,7 +229,7 @@ r_ap:'Setup network',r_apOpen:'“%1” open (%2 %3, %4)',dev1:'device',devN:'de
 w_last:'Last connection attempt: %1',w_retry:'The board keeps trying to reach “%1” (%2 attempts so far). The setup network stays open while there is no connection and closes by itself once there is.',w_lastErr:' Last error: %1',
 st_printer:'Printer %1',st_noLink:'no link',st_online:'online',st_offline:'printer offline',st_await:'clear plate',st_ready:'ready',st_light:'light %1',on:'on',off:'off',st_none:'no printer assigned',r_btn:'Button %1',
 bb_off:'switched off',bb_unconf:'not configured',bb_none:'no answer yet',bb_ok:'reachable',bb_last:'last answer %1 ago',r_polls:'Polls',r_pollsV:'%1 (%2 errors)',
-r_lastErr:'Last error',r_lastClear:'Last clear-plate',r_board:'Board',r_boardV:'up for %1 · %2 kB free'
+r_lastErr:'Last error',r_errAgo:' (%1 ago)',r_errOver:' – working again since then',bb_fails:'errors on button %1',r_lastClear:'Last clear-plate',r_board:'Board',r_boardV:'up for %1 · %2 kB free'
 }};
 var L='de';try{L=localStorage.getItem('lang')||'de'}catch(e){}if(!I[L])L='de';
 function T(k){var a=arguments,s=I[L][k]!==undefined?I[L][k]:(I.de[k]||k);return s.replace(/%(\d)/g,function(m,n){return a[+n]!==undefined?a[+n]:m})}
@@ -339,7 +339,7 @@ function jobPoll(id,cb,n){
 }
 function loadPrinters(){
   msg('m2','',T('m_bbConnecting'));
-  P('/api/printers',{host:$('host').value.trim(),key:$('key').value}).then(function(d){
+  P('/api/printers',{host:$('host').value.trim(),key:$('key').value.trim()}).then(function(d){
     if(!d.ok){msg('m2','err',d.error||'?');return}
     jobPoll(d.job,function(r){
       if(!r.ok){msg('m2','err',(r.error||'?')+(r.status>0?' (HTTP '+r.status+', '+r.ms+' ms)':''));return}
@@ -348,16 +348,24 @@ function loadPrinters(){
         s.innerHTML='<option value="0" data-t="optNoPrinter">'+esc(T('optNoPrinter'))+'</option>';
         list.forEach(function(p){var o=document.createElement('option');o.value=p.id;o.textContent=p.name+' (ID '+p.id+')';s.appendChild(o)});
         s.value=cur;if(s.value!==cur)s.value='0'});
-      msg('m2','ok',T('m_printers',list.length,r.ms));
+      var t=T('m_printers',list.length,r.ms),c='ok';
+      if(r.saved){t+='\n'+T('m_keySaved');$('key').value='';delete dirty.key;delete dirty.host}
+      var k=r.key;
+      if(k&&k.valid){t+='\n'+T('m_keyRights',k.owner||'?',T(k.read?'yes':'no'),T(k.clear?'yes':'no'));
+        if(!k.read){t+='\n'+T('m_keyNoRead');c='warn'}
+        if(!k.clear){t+='\n'+T('m_keyNoClear');c='warn'}}
+      else if(k&&k.authOff){t+='\n'+T('m_authOff');c='warn'}
+      msg('m2',c,t);refresh();
     },0);
   }).catch(function(){msg('m2','err',T('m_noBoard'))});
 }
 function saveAll(m){
   msg(m,'',T('m_saving'));
-  var b={key:$('key').value,apiEnabled:$('apiOn').checked,
+  var b={apiEnabled:$('apiOn').checked,
          p0:parseInt($('p0').value||'0'),p1:parseInt($('p1').value||'0'),pollMs:parseInt($('pollMs').value),
          idleLed:parseInt($('idleLed').value),caliMode:parseInt($('caliMode').value),txPower:parseInt($('txPower').value),apTimeout:parseInt($('apTimeout').value)};
   if(dirty.host)b.host=$('host').value.trim();
+  if(dirty.key&&$('key').value.trim())b.key=$('key').value.trim();
   if(dirty.apPass)b.apPass=$('apPass').value;
   P('/api/save',b).then(function(d){if(d.ok){msg(m,'ok',T('m_saved'));['host','key','apiOn','p0','p1','pollMs','idleLed','caliMode','txPower','apPass','apTimeout'].forEach(function(k){delete dirty[k]});refresh()}else msg(m,'err',d.error||'?')})
    .catch(function(){msg(m,'err',T('m_saveErr'))});
@@ -440,7 +448,7 @@ function render(d){
   if(n.ap&&n.sta&&!n.testing&&n.testDone&&n.testOk&&n.testSeq&&n.testSeq!==doneShown&&location.hostname===n.apIp&&$('done').classList.contains('hide'))showDone(n);
   setIf('host',d.host||'');setIf('apiOn',d.apiEnabled!==false);setIf('pollMs',String(d.pollMs));
   setIf('idleLed',String(d.idleLed));if(d.caliMode!==undefined)setIf('caliMode',String(d.caliMode));setIf('txPower',String(n.txPower));setIf('apTimeout',String(n.apTimeoutMin));setIf('hostname',n.hostname||'');
-  if(!dirty.key)$('key').placeholder=T(d.hasKey?'pKeySet':'pKey');
+  if(!dirty.key)$('key').placeholder=d.hasKey?T('pKeySet',d.keyPrefix||''):T('pKey');
   if(!dirty.apPass)$('apPass').placeholder=T(d.apPassSet?'pApPassSet':'pApPass');
   if(!dirty.ssid&&n.ssid&&$('ssid').value===''&&$('ssid').options.length<=2){var o=document.createElement('option');o.value=n.ssid;o.textContent=n.ssid;$('ssid').insertBefore(o,$('ssid').children[1]);$('ssid').value=n.ssid}
   h='';
@@ -459,9 +467,11 @@ function render(d){
     h+=row(T('r_btn',i?'B':'A'),t);
   });
   var bb=d.apiEnabled===false?'<b>'+T('bb_off')+'</b>':(!d.host?T('bb_unconf'):(d.lastOkAgo<0?T('bb_none'):(d.lastOkAgo<30?dot('g')+T('bb_ok'):dot('r')+T('bb_last',fmtS(d.lastOkAgo)))));
+  var badBtn=[];(d.stations||[]).forEach(function(s,i){if(s.printerId>0&&s.fails>0)badBtn.push(i?'B':'A')});
+  if(badBtn.length&&d.apiEnabled!==false)bb+=' · '+dot('r')+T('bb_fails',badBtn.join(', '));
   h+=row('Bambuddy',bb+(d.host?' · '+esc(d.host):''));
   h+=row(T('r_polls'),T('r_pollsV',d.polls,d.errors));
-  if(d.lastError)h+=row(T('r_lastErr'),'<span style="color:var(--err)">'+esc(d.lastError)+'</span>');
+  if(d.lastError)h+=row(T('r_lastErr'),'<span style="color:'+(d.lastErrorOver?'var(--mut)':'var(--err)')+'">'+esc(d.lastError)+'</span>'+(d.lastErrorAgo!==undefined?T('r_errAgo',fmtS(d.lastErrorAgo)):'')+(d.lastErrorOver?T('r_errOver'):''));
   if(d.lastClear)h+=row(T('r_lastClear'),esc(d.lastClear));
   h+=row(T('r_board'),T('r_boardV',fmtS(d.uptime),Math.round(d.heap/1024)));
   $('diag').innerHTML=h;

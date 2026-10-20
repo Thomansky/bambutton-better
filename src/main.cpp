@@ -58,16 +58,20 @@ static bool throttledNow() {
 }
 
 struct StationDiag {
-  char lastError[160];
+  char lastError[256];
   char state[16];
   char stage[48];     // Bambuddy's name for the current stage, if any
   char job[64];       // the running job's name (subtask, else file)
-  uint32_t lastOkAt;
+  uint32_t lastOkAt;       // last successful status poll
+  uint32_t lastClearOkAt;  // last clear-plate Bambuddy accepted (or had nothing to clear)
   uint32_t fails;
 };
 struct Diag {
-  char lastError[200];
-  char lastClear[200];
+  char lastError[320];
+  uint32_t lastErrorAt;     // millis() of lastError
+  int8_t lastErrorStation;  // the button it belongs to
+  bool lastErrorIsStatus;   // a status poll failed (else a clear-plate)
+  char lastClear[320];
   uint32_t polls;
   uint32_t errors;
   uint32_t lastOkAt;
@@ -87,10 +91,21 @@ static const uint32_t FAST_FOLLOW_MS = 90000;  // after a press, watch that prin
 static const uint32_t FAST_POLL_MS = 2000;     // … at least this often (worst case, both printers
                                                // at the 1.5 s minimum interval: 80 reads/min)
 
+// Cut on a character boundary: the texts carry umlauts and arrows, and half
+// a UTF-8 sequence shows up as garbage on the page.
+static void copyUtf8(char *dst, size_t n, const char *src) {
+  size_t len = strlen(src);
+  if (len >= n) {
+    len = n - 1;
+    while (len > 0 && ((uint8_t)src[len] & 0xC0) == 0x80) len--;
+  }
+  memcpy(dst, src, len);
+  dst[len] = 0;
+}
+
 static void lockedCopy(char *dst, size_t n, const String &s) {
   xSemaphoreTake(mux, portMAX_DELAY);
-  strncpy(dst, s.c_str(), n - 1);
-  dst[n - 1] = 0;
+  copyUtf8(dst, n, s.c_str());
   xSemaphoreGive(mux);
 }
 
@@ -105,6 +120,8 @@ struct Job {
   String host, key;
   ApiResult result;
   String printersJson;
+  KeyCheck keyCheck;  // printer test: what Bambuddy says about the key
+  bool saved = false; // printer test: address and key were stored
 };
 static Job job;
 static uint32_t jobSeq = 0;
@@ -113,13 +130,25 @@ static const char *stationName(int i) { return i == 0 ? "A" : "B"; }
 
 // ------------------------------------------------------------- worker thread
 
+// The "last error" row: remember when and for which button, so the page can
+// show its age and mark it as over once that button gets answers again.
+static void noteError(int station, const String &s, bool statusPoll) {
+  xSemaphoreTake(mux, portMAX_DELAY);
+  copyUtf8(diag.lastError, sizeof(diag.lastError), s.c_str());
+  diag.lastErrorAt = millis();
+  diag.lastErrorStation = station;
+  diag.lastErrorIsStatus = statusPoll;
+  xSemaphoreGive(mux);
+}
+
 static void recordClear(int idx, const ApiResult &r) {
   String s = String(tr("Knopf ", "Button ")) + stationName(idx) + ": ";
   if (r.ok) s += "OK, HTTP " + String(r.status) + tr(" nach ", " after ") + String(r.ms) + " ms";
   else if (r.notAwaiting) s += String(tr("nichts zu räumen (HTTP 400) nach ", "nothing to clear (HTTP 400) after ")) + String(r.ms) + " ms";
   else s += String(tr("FEHLER nach ", "FAILED after ")) + String(r.ms) + " ms: " + r.error;
   lockedCopy(diag.lastClear, sizeof(diag.lastClear), s);
-  if (!r.ok && !r.notAwaiting) lockedCopy(diag.lastError, sizeof(diag.lastError), s);
+  if (r.ok || r.notAwaiting) diag.st[idx].lastClearOkAt = millis();
+  else noteError(idx, s, false);
   // One write, not println()'s two: an Improv packet from the loop task must
   // never land between a log line and its newline (the host frames on newlines).
   Serial.printf("[bambuddy] %s\n", s.c_str());
@@ -226,8 +255,7 @@ static void pollStation(int i) {
       backoff = true;
     }
     lockedCopy(diag.st[i].lastError, sizeof(diag.st[i].lastError), r.error);
-    lockedCopy(diag.lastError, sizeof(diag.lastError),
-               String(tr("Status Knopf ", "Status button ")) + stationName(i) + ": " + r.error);
+    noteError(i, String(tr("Status Knopf ", "Status button ")) + stationName(i) + ": " + r.error, true);
     if (diag.st[i].fails >= 3) st.noLink = true;
     Serial.printf("[bambuddy] Status Knopf %s: %s\n", stationName(i), r.error.c_str());
   }
@@ -259,9 +287,38 @@ static void runJob() {
       out = "";
       serializeJson(arr, out);
     }
+    KeyCheck kc;
+    bool saved = false;
+    if (r.ok) {
+      // Which rights does this key really have? (Bambuddy's own answer.)
+      bambuddy.checkKey(job.host, job.key, kc);
+      if (kc.checked && !kc.valid) {
+        // The list worked but Bambuddy does not know the key: either its login
+        // is off (then no key is checked), or the check failed for a moment.
+        // Ask instead of guessing; when unsure, say nothing about the key.
+        bool enabled = true;
+        ApiResult a = bambuddy.authEnabled(job.host, job.key, enabled);
+        if (a.ok && !enabled) kc.authOff = true;
+        else kc.checked = false;
+      }
+      // Address and key just worked: store them right away, so "tested but
+      // never saved" cannot leave the board polling with an old key.
+      settings.lock();
+      if (settings.host != job.host || settings.apiKey != job.key) {
+        settings.host = job.host;
+        settings.apiKey = job.key;
+        settings.save();
+        saved = true;
+      }
+      settings.unlock();
+      if (saved) Serial.println("[bambuddy] Getestete Adresse und Key gespeichert");
+    }
     xSemaphoreTake(mux, portMAX_DELAY);
     job.result = r;
     job.printersJson = out;
+    job.key = "";  // the secret is not needed any more
+    job.keyCheck = kc;
+    job.saved = saved;
     xSemaphoreGive(mux);
     job.done = true;
   } else if (kind == JOB_TESTCLEAR) {
@@ -474,6 +531,9 @@ static void handleStatus() {
   settings.lock();
   doc["host"] = settings.host;
   doc["hasKey"] = settings.apiKey.length() > 0;
+  // The first 8 characters are what Bambuddy itself lists for each key, so
+  // the stored key can be matched against Settings → API Keys.
+  doc["keyPrefix"] = settings.apiKey.substring(0, 8);
   doc["apiEnabled"] = settings.apiEnabled;
   doc["pollMs"] = settings.pollIntervalMs;
   doc["idleLed"] = settings.idleLed;
@@ -486,6 +546,22 @@ static void handleStatus() {
   doc["lastOkAgo"] = diag.lastOkAt ? (int)((millis() - diag.lastOkAt) / 1000) : -1;
   xSemaphoreTake(mux, portMAX_DELAY);
   doc["lastError"] = String(diag.lastError);
+  if (diag.lastError[0]) {
+    uint32_t now = millis();
+    uint32_t errAge = now - diag.lastErrorAt;
+    doc["lastErrorAgo"] = errAge / 1000;
+    // Over once that button got an answer after the error (ages compared,
+    // not timestamps, so nothing flips after 24.8 days).
+    int s = diag.lastErrorStation;
+    // A failed press is only over when a later press went through, not when
+    // the status polls work (they need a different right).
+    bool over = false;
+    if (s >= 0 && s < STATION_COUNT) {
+      uint32_t ok = diag.lastErrorIsStatus ? diag.st[s].lastOkAt : diag.st[s].lastClearOkAt;
+      over = ok && (now - ok) < errAge;
+    }
+    doc["lastErrorOver"] = over;
+  }
   doc["lastClear"] = String(diag.lastClear);
   JsonArray arr = doc["stations"].to<JsonArray>();
   for (int i = 0; i < STATION_COUNT; i++) {
@@ -631,6 +707,22 @@ static void handleWifiForget() {
   scheduleReboot(800);
 }
 
+// A pasted key often brings a space or line break along; Bambuddy then
+// rejects it with 401 although it looks right. Trim it, and refuse anything
+// with whitespace or control characters inside.
+static bool cleanKey(String &k, String &err) {
+  k.trim();
+  for (size_t i = 0; i < k.length(); i++) {
+    uint8_t c = (uint8_t)k[i];
+    if (c <= 0x20 || c >= 0x7F) {
+      err = tr("Der API-Key enthält Leer- oder Sonderzeichen. Bitte nur den Key aus Bambuddy einfügen (beginnt mit bb_).",
+               "The API key contains spaces or special characters. Paste only the key from Bambuddy (starts with bb_).");
+      return false;
+    }
+  }
+  return true;
+}
+
 static bool startJob(uint8_t kind, int station, const String &host, const String &key, uint32_t &idOut) {
   if (job.kind != JOB_NONE && !job.done) return false;
   job.kind = JOB_NONE;
@@ -638,6 +730,8 @@ static bool startJob(uint8_t kind, int station, const String &host, const String
   job.station = station;
   job.host = host;
   job.key = key;
+  job.keyCheck = KeyCheck();
+  job.saved = false;
   job.id = ++jobSeq;
   idOut = job.id;
   job.kind = kind;  // last: the worker picks it up from here
@@ -652,6 +746,11 @@ static void handlePrinters() {
     k = in["key"] | "";
   }
   h.trim();
+  String keyErr;
+  if (!cleanKey(k, keyErr)) {
+    sendError(keyErr);
+    return;
+  }
   settings.lock();
   if (h.length() == 0) h = settings.host;
   if (k.length() == 0) k = settings.apiKey;
@@ -705,6 +804,15 @@ static void handleJob() {
     JsonDocument p;
     deserializeJson(p, job.printersJson);
     out["printers"] = p.as<JsonArray>();
+    out["saved"] = job.saved;
+    if (job.keyCheck.checked) {
+      JsonObject k = out["key"].to<JsonObject>();
+      k["valid"] = job.keyCheck.valid;
+      k["authOff"] = job.keyCheck.authOff;
+      k["read"] = job.keyCheck.canRead;
+      k["clear"] = job.keyCheck.canClear;
+      k["owner"] = job.keyCheck.owner;
+    }
   } else {
     out["body"] = job.result.body;
   }
@@ -739,6 +847,11 @@ static void handleSave() {
     return;
   }
   String k = in["key"] | "";
+  String keyErr;
+  if (!cleanKey(k, keyErr)) {
+    sendError(keyErr);
+    return;
+  }
   String ap = in["apPass"] | "";
   if (!in["apPass"].isNull() && ap.length() > 0 && (ap.length() < 8 || ap.length() > 63)) {
     sendError(tr("Das Setup-Netz-Passwort hat 8 bis 63 Zeichen (leer = offenes Setup-Netz)",

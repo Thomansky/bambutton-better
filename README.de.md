@@ -65,11 +65,15 @@ Oberfläche. Das geht auch später jederzeit: Board anstecken, auf der Flash-Sei
    (oder die angezeigte IP) öffnen. Das Setup-Netz schließt sich von selbst, sobald du
    es verlassen hast (frühestens 90 s nach dem Verbinden, spätestens nach 5 Minuten),
    oder sofort über den Knopf auf der Seite.
-5. Bambuddy-Adresse (`IP:Port`) und API-Key eintragen, **„Verbindung testen & Drucker
-   laden“**, den zwei Knöpfen Drucker zuordnen, speichern.
+5. Bambuddy-Adresse (`IP:Port`) und API-Key eintragen, **„Testen, speichern & Drucker
+   laden“**, den zwei Knöpfen Drucker zuordnen, speichern. Ein erfolgreicher Test speichert
+   Adresse und Key sofort und zeigt, welche Rechte Bambuddy dem Key gibt.
 
-Der API-Key wird in Bambuddy unter *Settings → API Keys* angelegt und braucht die
-Rechte **printers:read** und **printers:clear_plate**.
+Der API-Key wird in Bambuddy unter *Settings → API Keys* angelegt. Er braucht die Schalter
+**Read Status** (Statusabfrage) und **Control Printer** (Platte freigeben; bei einem neuen Key
+standardmäßig aus). Die Statusseite zeigt die ersten Zeichen des gespeicherten Keys
+(`bb_xxxxx…`), genau den Anfang, den Bambuddy in seiner Key-Liste anzeigt. So siehst du,
+welchen Key das Board benutzt.
 
 ### Wann das Setup-Netz erscheint und wann es verschwindet
 
@@ -185,8 +189,16 @@ Bambuddy-Fehler.
   erscheint im Router nach der nächsten Verbindung.
 
 **Bambuddy-Fehler**
-- *HTTP 401/403*: API-Key falsch oder ohne die Rechte `printers:read` /
-  `printers:clear_plate`.
+- *HTTP 401*: Bambuddy akzeptiert den Key gar nicht — unbekannt, deaktiviert, abgelaufen oder
+  gelöscht (wird der Benutzer gelöscht, dem er gehört, verschwindet der Key mit; ebenso beim
+  Zurückspielen einer älteren Datenbank). Das ist nie ein fehlendes Recht. Den Key-Anfang auf der Statusseite mit *Settings → API Keys*
+  vergleichen, bei Bedarf einen neuen Key anlegen und über „Testen, speichern & Drucker laden“
+  eintragen. Ein einzelner 401 mit dem Vermerk „seitdem wieder OK“ war ein kurzer Aussetzer bei
+  Bambuddy.
+- *HTTP 403*: Der Key ist gültig, aber ein Recht fehlt, oder das Konto seines Besitzers ist
+  deaktiviert; die Meldung nennt den Grund. Die Statusabfrage braucht **Read Status**, der Knopf
+  braucht **Control Printer**.
+- *HTTP 503*: Bambuddy konnte den Key kurz nicht prüfen; das erholt sich von selbst.
 - *HTTP 404*: Adresse zeigt nicht auf Bambuddy oder die Drucker-ID existiert nicht mehr.
 - *HTTP 400 beim Test*: kein Fehler — der Drucker wartet gerade nicht auf eine
   Plattenfreigabe.

@@ -100,11 +100,12 @@ ApiResult Bambuddy::request(bool post, const String &path, String *bodyOut,
   http.setReuse(false);
   http.useHTTP10(true);  // no chunked responses: the body is Content-Length or close-delimited
   http.setUserAgent("Bambutton/2.0");
-  // Our paths match Bambuddy's routes exactly; this only covers a GET being
-  // redirected by FastAPI's trailing-slash handling after a route change.
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-  const char *keep[] = {"Transfer-Encoding"};
-  http.collectHeaders(keep, 1);
+  // Redirects are reported, not followed: the core drops every custom header
+  // (X-API-Key included) when it follows a path-only Location, and the
+  // follow-up request would then fail with a misleading 401.
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+  const char *keep[] = {"Transfer-Encoding", "Location"};
+  http.collectHeaders(keep, 2);
 
   if (!http.begin(client, url)) {
     r.error = String(tr("Ungültige Adresse: ", "Invalid address: ")) + url;
@@ -150,10 +151,32 @@ ApiResult Bambuddy::request(bool post, const String &path, String *bodyOut,
       String detail = r.detail.length() > 300 ? r.detail.substring(0, 300) : r.detail;
       switch (code) {
         case 401:
+          // Bambuddy answers 401 only when it does not accept the key at all —
+          // never for missing rights (that is 403).
+          r.error = String(tr("API-Key nicht akzeptiert (HTTP 401): unbekannt, deaktiviert, abgelaufen oder gelöscht. "
+                              "In Bambuddy unter Settings → API Keys prüfen und den Key neu eintragen.",
+                              "API key not accepted (HTTP 401): unknown, disabled, expired or deleted. "
+                              "Check it in Bambuddy under Settings → API Keys and enter it again.")) +
+                    (detail.length() ? " (" + detail + ")" : String(""));
+          break;
         case 403:
-          r.error = String(tr("API-Key abgelehnt (HTTP ", "API key rejected (HTTP ")) + String(code) +
-                    tr("). Key prüfen; er braucht die Rechte printers:read und printers:clear_plate.",
-                       "). Check the key; it needs the permissions printers:read and printers:clear_plate.");
+          r.error = String(tr("Recht fehlt (HTTP 403): ", "Permission missing (HTTP 403): ")) + detail +
+                    tr(". Der Key braucht in Bambuddy „Read Status“ und für die Plattenfreigabe „Control Printer“.",
+                       ". In Bambuddy the key needs “Read Status” and, to clear the plate, “Control Printer”.");
+          break;
+        case 503:
+          r.error = String(tr("Bambuddy ist kurz nicht verfügbar (HTTP 503): ",
+                              "Bambuddy is briefly unavailable (HTTP 503): ")) + detail;
+          break;
+        case 301:
+        case 302:
+        case 303:
+        case 307:
+        case 308:
+          r.error = String(tr("Weiterleitung (HTTP ", "Redirect (HTTP ")) + String(code) + tr(") nach ", ") to ") +
+                    http.header("Location") +
+                    tr(". Adresse prüfen: IP:Port von Bambuddy direkt, ohne https oder Proxy.",
+                       ". Check the address: Bambuddy's IP:port directly, without https or a proxy.");
           break;
         case 404:
           r.error = String(tr("Nicht gefunden (HTTP 404): Adresse oder Drucker-ID prüfen. ",
@@ -185,6 +208,48 @@ ApiResult Bambuddy::request(bool post, const String &path, String *bodyOut,
 
   http.end();
   r.ms = millis() - t0;
+  return r;
+}
+
+// Bambuddy reports for a valid key exactly the permissions the key can use
+// (its switches narrowed by what its owner may do). A 401 here while the
+// printer list worked with the same key means Bambuddy's login is off: then
+// every key is accepted and none is checked.
+ApiResult Bambuddy::checkKey(const String &host, const String &key, KeyCheck &out) {
+  JsonDocument filter;
+  filter["permissions"] = true;
+  filter["username"] = true;
+  JsonDocument doc;
+  ApiResult r = request(false, "/auth/me", nullptr, host, key, 8000, &doc, &filter);
+  if (r.ok) {
+    out.checked = true;
+    out.valid = true;
+    for (JsonVariant p : doc["permissions"].as<JsonArray>()) {
+      const char *s = p.as<const char *>();
+      if (!s) continue;
+      if (!strcmp(s, "printers:read")) out.canRead = true;
+      if (!strcmp(s, "printers:clear_plate")) out.canClear = true;
+    }
+    const char *u = doc["username"].as<const char *>();
+    out.owner = u ? u : "";
+  } else if (r.status == 401) {
+    out.checked = true;
+  }
+  return r;
+}
+
+ApiResult Bambuddy::authEnabled(const String &host, const String &key, bool &enabled) {
+  JsonDocument filter;
+  filter["auth_enabled"] = true;
+  JsonDocument doc;
+  ApiResult r = request(false, "/auth/status", nullptr, host, key, 8000, &doc, &filter);
+  if (r.ok) {
+    if (doc["auth_enabled"].isNull()) {
+      r.ok = false;  // not the answer we know: don't guess
+    } else {
+      enabled = doc["auth_enabled"] | true;
+    }
+  }
   return r;
 }
 

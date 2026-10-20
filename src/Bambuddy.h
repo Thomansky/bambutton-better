@@ -25,10 +25,23 @@ struct PrinterStatus {
   bool valid = false;
 };
 
+// What Bambuddy says about an API key (GET /api/v1/auth/me).
+struct KeyCheck {
+  bool checked = false;   // Bambuddy answered the question at all
+  bool valid = false;     // the key is accepted
+  bool authOff = false;   // Bambuddy's login is switched off: any key works, none is checked
+  bool canRead = false;   // "Read Status" → printers:read (status polls)
+  bool canClear = false;  // "Control Printer" → printers:clear_plate (the button)
+  String owner;           // the key's owner as Bambuddy reports it
+};
+
 class Bambuddy {
  public:
   // Uses the given host/key (connection test from the web UI) …
   ApiResult getPrinters(JsonDocument &doc, const String &host, const String &key);
+  ApiResult checkKey(const String &host, const String &key, KeyCheck &out);
+  // Is Bambuddy's login switched on? (public GET /auth/status)
+  ApiResult authEnabled(const String &host, const String &key, bool &enabled);
   // … or the stored configuration.
   ApiResult getStatus(int printerId, PrinterStatus &out);
   ApiResult clearPlate(int printerId);
