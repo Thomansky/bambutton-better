@@ -154,14 +154,14 @@ ApiResult Bambuddy::request(bool post, const String &path, String *bodyOut,
           // Bambuddy answers 401 only when it does not accept the key at all —
           // never for missing rights (that is 403).
           r.error = String(tr("API-Key nicht akzeptiert (HTTP 401): unbekannt, deaktiviert, abgelaufen oder gelöscht. "
-                              "In Bambuddy unter Settings → API Keys prüfen und den Key neu eintragen.",
+                              "In Bambuddy unter Einstellungen → API-Schlüssel prüfen und den Key neu eintragen.",
                               "API key not accepted (HTTP 401): unknown, disabled, expired or deleted. "
                               "Check it in Bambuddy under Settings → API Keys and enter it again.")) +
                     (detail.length() ? " (" + detail + ")" : String(""));
           break;
         case 403:
           r.error = String(tr("Recht fehlt (HTTP 403): ", "Permission missing (HTTP 403): ")) + detail +
-                    tr(". Der Key braucht in Bambuddy „Read Status“ und für die Plattenfreigabe „Control Printer“.",
+                    tr(". Der Key braucht in Bambuddy „Status lesen“ und für die Plattenfreigabe „Drucker steuern“.",
                        ". In Bambuddy the key needs “Read Status” and, to clear the plate, “Control Printer”.");
           break;
         case 503:
@@ -313,6 +313,63 @@ ApiResult Bambuddy::getStatus(int printerId, PrinterStatus &out) {
   out.gcodeFile = gf ? gf : "";
   out.subtaskName = sub ? sub : "";
   out.valid = true;
+  return r;
+}
+
+ApiResult Bambuddy::getCalibrations(const int *ids, int n, CaliLine *out) {
+  settings.lock();
+  String host = settings.host, key = settings.apiKey;
+  uint32_t timeout = settings.httpTimeoutMs;
+  settings.unlock();
+  if (timeout > 6000) timeout = 6000;  // as for the status: a press may be waiting
+
+  JsonDocument filter;
+  JsonObject f = filter.add<JsonObject>();
+  f["id"] = true;
+  f["printer_id"] = true;
+  f["type_name"] = true;
+  f["action"] = true;
+  f["status"] = true;
+  f["position"] = true;
+  f["waiting_reason"] = true;
+  f["waiting_detail"]["bed_temp"] = true;
+  f["waiting_detail"]["threshold"] = true;
+  JsonDocument doc;
+  ApiResult r = request(false, "/maintenance/runs/active", nullptr, host, key, timeout, &doc, &filter);
+  if (!r.ok) return r;
+  if (!doc.is<JsonArray>()) {
+    r.ok = false;
+    r.error = tr("Unerwartete Antwort: keine Liste", "Unexpected answer: not a list");
+    return r;
+  }
+  for (int k = 0; k < n; k++) {
+    if (ids[k] <= 0) continue;
+    int best = 0;
+    for (JsonObject o : doc.as<JsonArray>()) {
+      if ((o["printer_id"] | 0) != ids[k]) continue;
+      const char *status = o["status"] | "";
+      bool running = !strcmp(status, "running");
+      if (!running && strcmp(status, "pending")) continue;
+      int pos = o["position"] | 0;
+      // Listed in the order they go out; the position settles it anyway.
+      if (running ? out[k].running : (out[k].pending && pos >= best)) continue;
+      CaliRun c;
+      c.id = o["id"] | 0;
+      c.name = o["type_name"] | "";
+      c.action = o["action"] | "";
+      c.reason = o["waiting_reason"] | "";
+      c.bed = o["waiting_detail"]["bed_temp"] | -1.0f;
+      c.below = o["waiting_detail"]["threshold"] | -1.0f;
+      if (running) {
+        out[k].running = true;
+        out[k].now = c;
+      } else {
+        out[k].pending = true;
+        out[k].next = c;
+        best = pos;
+      }
+    }
+  }
   return r;
 }
 

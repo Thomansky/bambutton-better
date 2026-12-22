@@ -1,5 +1,6 @@
 #pragma once
 #include <Arduino.h>
+#include "LedLogic.h"
 
 // One physical button + LED, bound to one Bambuddy printer.
 //
@@ -15,11 +16,14 @@
 //   feedback    2 calm blinks = accepted, 1.5 s flicker = rejected/failed
 //   busy         80 ms blink                     clear-plate request in flight
 //   no link     short blip every 2 s             no Wi-Fi / Bambuddy unreachable
-//   maintenance slow fade up and down (3 s)      the printer runs a maintenance
-//                                                calibration (its own job, not
-//                                                the start of a print)
-//   awaiting    400 ms blink                     plate needs clearing
+//   cali run    slow fade up and down (3 s)      the printer calibrates, or will by
+//                                                itself now that the plate is released
+//   cali next   3 quick + 1 short flash (2.4 s)  plate waits, and releasing it starts
+//                                                a calibration Bambuddy has planned
+//   awaiting    400 ms blink                     plate waits, and releasing it lets
+//                                                the next print start
 //   idle        chamber light / on / off         (configurable)
+// Which of the last five applies is decided in LedLogic.h (decideLed).
 class Station {
  public:
   void begin(int idx, int ledPin, int buttonPin, int printerId);
@@ -37,12 +41,10 @@ class Station {
   uint8_t idleMode = 0;            // IdleLed from Settings
 
   // written by the worker task, read by the LED/web code
-  volatile bool awaiting = false;
-  volatile bool chamberLight = true;
-  volatile bool busy = false;      // a clear-plate call is in flight
-  volatile bool noLink = false;    // Wi-Fi down or Bambuddy not answering
-  volatile bool online = true;     // printer connected to Bambuddy
-  volatile bool maintenance = false;   // the printer runs its own calibration job
+  volatile uint8_t mode = LED_NOLINK;   // LedMode: what the printer's status means
+  volatile bool chamberLight = false;   // off while the printer is offline
+  volatile bool busy = false;           // a clear-plate call is in flight
+  volatile bool online = false;         // printer connected to Bambuddy
 
  private:
   void writeLevel(uint16_t level);  // 0..1023
@@ -56,8 +58,11 @@ class Station {
   bool _longFired = false;
   volatile bool _pending = false;
   volatile bool _longPending = false;
-  uint32_t _identifyUntil = 0;
-  uint32_t _fbUntil = 0;
-  bool _fbOk = false;
+  // Flag, start and length instead of an end time: "end - now" as a signed
+  // number looks like the future again after 24.8 days.
+  volatile bool _identify = false;
+  volatile uint32_t _identifyAt = 0, _identifyMs = 0;
+  volatile bool _fb = false, _fbOk = false;
+  volatile uint32_t _fbAt = 0;
   int _level = -1;
 };

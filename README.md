@@ -114,36 +114,41 @@ nothing.
 |---|---|
 | off | no printer assigned (or idle mode "always off") |
 | follows the chamber light | normal operation (switchable to "always on" / "always off") |
-| slow blink (0.4 s) | plate needs clearing |
-| slow fade up and down (3 s) | the printer runs a **maintenance calibration** — its own calibration job, not the start of a print |
+| even blink (0.4 s) | plate needs clearing — the next press releases the **next print** |
+| 3× quick + 1× short | plate needs clearing — the next press releases a **calibration** |
+| slow fade up and down (3 s) | a **calibration** runs, or starts by itself in a moment; nothing to press |
 | very fast blink | request to Bambuddy in flight |
 | two calm blinks after a press | Bambuddy accepted the acknowledgement |
 | short flicker after a press | rejected or undeliverable (no Wi-Fi, Bambuddy unreachable, printer not waiting) |
 | short flash every 2 s | no link: no Wi-Fi or Bambuddy not answering |
 | fast blink on request from the UI | "identify" — shows which button is meant |
 
-**Maintenance display** (step 3 in the web UI, on by default):
+**Print or calibration next?** (*Show calibrations*, step 3 in the web UI, on by default)
 
-- Releasing the plate always shows the normal slow blink, whatever the next print calibrates
-  when it starts. Bed levelling, flow calibration or vibration compensation at the start of a
-  print are part of that print and show nothing special.
-- The LED fades only while the printer runs a calibration **job of its own**: bed levelling,
-  vibration and motor-noise calibration (`auto_cali_for_user`, or any of Bambu's own
-  calibration gcode under `/usr/...`) and the manual flow dynamics calibration
-  (`pa_line_calib_mode`, `pa_pattern_calib_mode`), started from Bambu Studio's calibration
-  tab, the printer's screen or Bambuddy. The board recognises them by job name, the same way
-  Bambuddy keeps them out of the archive. The flow line a print lays down before it starts
-  (`auto_pa_line_calib_mode`) belongs to the print and does not fade. The H2D's motion
-  precision / Vision Encoder run most likely uses a `/usr/...` file as well, but that is not
-  confirmed yet: if it does not fade, the status page shows the job name it reports (*job:
-  …* under the button), and that name can be added.
-- A printer that drops off Bambuddy's connection stops the fade, because its last reported job
-  is stale. The status page shows "maintenance running: <stage>" and, during any job, the
-  current stage.
-- A pattern for "a maintenance run is due once the plate is released" needs Bambuddy to
-  schedule calibrations itself, which is requested in
-  [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127). Once Bambuddy runs
-  such a calibration, the fade already shows it.
+- A press always does the same: it tells Bambuddy the plate is clear. What happens next is
+  Bambuddy's decision, and the LED shows it beforehand. When Bambuddy has a calibration planned
+  for the printer that only waits for the plate, the LED shows *3× quick + 1× short* instead of
+  the even blink.
+- After that press the LED fades until the calibration is over — also while Bambuddy still
+  waits for the bed to cool down. Then the plate is up for release again, and the LED shows
+  what comes next: another calibration or a print.
+- This needs a Bambuddy that starts calibrations by itself from its maintenance plan
+  (`GET /maintenance/runs/active`, requested in
+  [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127)). With any other
+  Bambuddy a release always shows the even blink; the status page says so. The API key needs no
+  further right than *Read Status*.
+- For the vision encoder calibration of the H2 series the plate has to be swapped before the
+  press. The LED does not tell the calibrations apart; the status page names the one that is
+  next.
+- The LED also fades during a calibration started from Bambu Studio's calibration tab or at the
+  printer. The board recognises it by the job's name, like Bambuddy: `auto_cali_for_user`,
+  `auto_cali_for_user_param`, `calibrate_motion_precision`, `pa_line_calib_mode`,
+  `pa_pattern_calib_mode` and anything under `/usr/...`. Calibration steps at the start of a
+  print (`auto_pa_line_calib_mode`, bed levelling …) belong to the print and do not fade.
+- While a printer has a job, the LED never asks for the plate — not even if a print was started
+  from the slicer or at the printer without releasing the plate first.
+- A printer that is off or offline shows no chamber light. A plate that still has to be
+  released keeps blinking.
 - For 90 seconds after a press the board asks Bambuddy about that printer at least every
   2 seconds, so the job start reaches the LED quickly (not while Bambuddy throttles the board
   with HTTP 429).
@@ -152,7 +157,7 @@ nothing.
 
 The **Status & diagnostics** section of the web UI shows live: Wi-Fi state with signal
 quality, the reason of the last failed connection attempt, whether the setup network is
-open, per button the printer (online/offline, state, plate, light) and its last error,
+open, per button the printer, what the LED shows right now and why, and its last error,
 and the number of Bambuddy polls and errors. **"Test button now"** fires exactly the same
 `clear-plate` call as a real press and shows HTTP status, answer and duration — no serial
 console needed.

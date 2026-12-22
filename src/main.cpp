@@ -57,11 +57,20 @@ static bool throttledNow() {
   return backoff;
 }
 
+// Whether Bambuddy's planned calibrations are known (for the status page).
+enum CaliPlanState : uint8_t { CP_UNKNOWN = 0, CP_OK, CP_MISSING, CP_DENIED, CP_ERROR };
+
 struct StationDiag {
   char lastError[256];
   char state[16];
   char stage[48];     // Bambuddy's name for the current stage, if any
   char job[64];       // the running job's name (subtask, else file)
+  bool working;       // the printer has a job
+  bool caliPending;   // a planned calibration (below) waits, else it runs
+  char caliName[64];  // the calibration that concerns this printer now, "" = none
+  char caliAction[24];
+  char caliReason[32];
+  float caliBed, caliBelow;
   uint32_t lastOkAt;       // last successful status poll
   uint32_t lastClearOkAt;  // last clear-plate Bambuddy accepted (or had nothing to clear)
   uint32_t fails;
@@ -75,6 +84,8 @@ struct Diag {
   uint32_t polls;
   uint32_t errors;
   uint32_t lastOkAt;
+  uint8_t caliPlan;         // CaliPlanState: can planned calibrations be read?
+  char caliError[256];
   StationDiag st[STATION_COUNT];
 };
 static Diag diag = {};
@@ -154,99 +165,241 @@ static void recordClear(int idx, const ApiResult &r) {
   Serial.printf("[bambuddy] %s\n", s.c_str());
 }
 
-// IDLE / FINISH / FAILED carry stale job and stage data on some firmware;
-// only a working printer's job means anything.
-static bool printerWorking(const String &state) {
-  return state.length() && state != "IDLE" && state != "FINISH" && state != "FAILED";
-}
+// ------------------------------------------------- printer status -> LED
+//
+// The worker keeps what Bambuddy last said about each printer here and turns
+// it into the LED's mode with decideLed() (LedLogic.h). Worker task only.
+struct View {
+  int printerId = 0;       // the printer all of this is about
+  bool valid = false;      // Bambuddy has answered for it since the link came up …
+  bool lost = false;       // … but not to the last few polls
+  bool connected = false;
+  bool working = false;
+  uint32_t turnedAt = 0;   // when "working" last changed
+  bool gate = false;       // Bambuddy waits for "plate cleared"
+  bool caliJob = false;    // the job is a calibration of the printer's own
+  CaliLine cali;           // what Bambuddy has planned for it
+  int runId = 0;           // the run seen running …
+  uint32_t runSeenAt = 0;  // … since then
+};
+static View view[STATION_COUNT];
 
-// "/usr/etc/print/auto_cali_for_user.gcode" -> "auto_cali_for_user"
-static String jobBaseName(const String &v) {
-  int slash = v.lastIndexOf('/');
-  int back = v.lastIndexOf('\\');
-  String n = v.substring((slash > back ? slash : back) + 1);
-  n.trim();
-  n.toLowerCase();
-  const char *suffixes[] = {".gcode.3mf", ".gcode", ".3mf"};  // longest first
-  for (const char *suf : suffixes) {
-    if (n.endsWith(suf)) {
-      n.remove(n.length() - strlen(suf));
-      break;
+// Bambuddy's planned calibrations, read for both printers with one call.
+struct CaliRead {
+  bool tried = false;
+  uint32_t triedAt = 0;
+  uint32_t okAt = 0;
+  uint8_t state = CP_UNKNOWN;
+};
+static CaliRead caliRead;
+static volatile bool caliRestart = false;  // set when address or key change: ask afresh
+static bool pollingOff = false;  // Bambuddy polling deliberately switched off
+
+static const uint32_t CALI_NEAR_MS = 5000;      // while a plate waits or a calibration is near …
+static const uint32_t CALI_FAR_MS = 30000;      // … and otherwise
+static const uint32_t CALI_ERROR_MS = 15000;    // after a failed read: a press must not wait behind retries
+static const uint32_t CALI_ABSENT_MS = 600000;  // this Bambuddy has none, or the key may not see them
+static const uint32_t CALI_KEEP_MS = 120000;    // no newer answer: how long the last one still counts
+static const uint32_t CALI_FRESH_MS = 90000;    // a just started run counts before its job name arrives
+static const uint32_t CALI_END_MS = 30000;      // a run may still be listed this long after its job ended
+
+static LedMode applyLed(int i) {
+  Station &st = stations[i];
+  View &v = view[i];
+  LedInput in;
+  in.assigned = st.active;
+  in.showCali = settings.caliMode > 0;
+  if (!pollingOff) {
+    in.link = v.valid && !v.lost && v.printerId == st.printerId;
+    in.connected = v.connected;
+    in.working = v.working;
+    in.gate = v.gate;
+    in.caliJob = v.caliJob;
+    in.plan.pending = v.cali.pending;
+    in.plan.blocked = v.cali.next.reason == "already_drying";
+    in.plan.running = v.cali.running;
+    in.plan.fresh = v.cali.running && millis() - v.runSeenAt < CALI_FRESH_MS;
+    if (v.cali.running && !in.plan.fresh && !v.working && millis() - v.turnedAt >= CALI_END_MS) {
+      // Long since over: Bambuddy missed the end (restarted meanwhile) and
+      // lists the run for hours. It starts nothing else until it notices.
+      in.plan.running = false;
+      in.plan.blocked = true;
     }
+  } else {
+    in.link = true;  // nothing is known and nothing is wrong: plain idle LED
   }
-  return n;
+  LedMode m = decideLed(in);
+  if (m != st.mode) {
+    static const char *const names[] = {"aus", "keine Verbindung", "Kalibrierung", "Platte -> Kalibrierung",
+                                        "Platte -> Druck", "Ruhe"};
+    Serial.printf("[led] Knopf %s: %s\n", stationName(i), names[m]);
+    st.mode = m;
+  }
+  return m;
 }
 
-// A maintenance run: a calibration job the printer runs for itself, not the
-// preparation of a print. Same rule Bambuddy uses to keep such jobs out of
-// the archive (backend/app/utils/print_jobs.py), except the pressure-advance
-// line a print lays down before it starts (auto_pa_line_calib_mode): that
-// belongs to the print. Names match exactly, as in Bambuddy: "auto" and
-// "calib" are ordinary words in a user's own file names.
-static bool isMaintenanceJob(const String &file, const String &subtask) {
-  // The print's own flow line first: Bambuddy only overwrites fields a push
-  // carries, so a /usr/ file name from an earlier calibration could still
-  // be standing next to it.
-  if (jobBaseName(subtask) == "auto_pa_line_calib_mode" || jobBaseName(file) == "auto_pa_line_calib_mode")
-    return false;
-  if (file.startsWith("/usr/")) return true;  // Bambu's own calibration gcode
-  const String *both[] = {&file, &subtask};
-  for (const String *v : both) {
-    if (!v->length()) continue;
-    String n = jobBaseName(*v);
-    if (n == "auto_cali_for_user" || n == "pa_line_calib_mode" || n == "pa_pattern_calib_mode") return true;
+// The calibration that concerns the printer now, for the status page.
+static void publishCali(int i) {
+  const View &v = view[i];
+  bool next = v.cali.pending && (!v.cali.running || (v.gate && !v.working));
+  const CaliRun &c = next ? v.cali.next : v.cali.now;
+  bool any = next || v.cali.running;
+  StationDiag &d = diag.st[i];
+  xSemaphoreTake(mux, portMAX_DELAY);
+  d.caliPending = next;
+  copyUtf8(d.caliName, sizeof(d.caliName), any ? (c.name.length() ? c.name.c_str() : "?") : "");
+  copyUtf8(d.caliAction, sizeof(d.caliAction), any ? c.action.c_str() : "");
+  copyUtf8(d.caliReason, sizeof(d.caliReason), any ? c.reason.c_str() : "");
+  d.caliBed = c.bed;
+  d.caliBelow = c.below;
+  xSemaphoreGive(mux);
+}
+
+static void dropCali() {
+  for (int i = 0; i < STATION_COUNT; i++) {
+    view[i].cali = CaliLine();
+    view[i].runId = 0;
+    publishCali(i);
   }
+}
+
+static void readCalibrations() {
+  int ids[STATION_COUNT];
+  CaliLine line[STATION_COUNT];
+  for (int i = 0; i < STATION_COUNT; i++) ids[i] = stations[i].active ? view[i].printerId : 0;
+  ApiResult r = bambuddy.getCalibrations(ids, STATION_COUNT, line);
+  hbWorker = millis();
+  uint8_t was = caliRead.state;
+  caliRead.tried = true;
+  caliRead.triedAt = millis();
+  if (r.ok) {
+    caliRead.state = CP_OK;
+    caliRead.okAt = millis();
+    for (int i = 0; i < STATION_COUNT; i++) {
+      View &v = view[i];
+      v.cali = line[i];
+      int run = line[i].running ? line[i].now.id : 0;
+      if (run != v.runId) {
+        v.runId = run;
+        v.runSeenAt = millis();
+      }
+      publishCali(i);
+    }
+  } else {
+    if (r.status == 429) {
+      backoffAt = millis();
+      backoff = true;
+    }
+    caliRead.state = (r.status == 404 || r.status == 405) ? CP_MISSING
+                     : (r.status == 401 || r.status == 403) ? CP_DENIED : CP_ERROR;
+    // None to be had: the plain release blink. One failed read changes
+    // nothing; stepCalibrations() drops an answer that gets too old.
+    if (caliRead.state != CP_ERROR) dropCali();
+  }
+  if (caliRead.state != was)
+    Serial.printf("[wartung] Kalibrierplan: %s\n", r.ok ? "lesbar" : r.error.c_str());
+  xSemaphoreTake(mux, portMAX_DELAY);
+  diag.caliPlan = caliRead.state;
+  copyUtf8(diag.caliError, sizeof(diag.caliError), r.ok ? "" : r.error.c_str());
+  xSemaphoreGive(mux);
+}
+
+static bool caliReadable() {
+  return settings.caliMode > 0 && caliRead.state != CP_MISSING && caliRead.state != CP_DENIED;
+}
+
+static bool pressWaiting() {
+  for (int i = 0; i < STATION_COUNT; i++)
+    if (pressAt[i]) return true;
   return false;
+}
+
+// Keep the planned calibrations current: often while they can matter to the
+// next press, now and then otherwise. Runs on every worker pass.
+static void stepCalibrations(bool throttled) {
+  if (settings.caliMode == 0 || caliRestart) {
+    caliRestart = false;
+    if (caliRead.tried) {
+      caliRead = CaliRead();
+      dropCali();
+      lockedCopy(diag.caliError, sizeof(diag.caliError), "");
+      diag.caliPlan = CP_UNKNOWN;
+    }
+    if (settings.caliMode == 0) return;
+  }
+  bool known = false;
+  for (int i = 0; i < STATION_COUNT; i++) known = known || view[i].cali.pending || view[i].cali.running;
+  if (known && millis() - caliRead.okAt >= CALI_KEEP_MS) dropCali();
+  if (throttled || pressWaiting()) return;
+  bool any = false, near = false;
+  for (int i = 0; i < STATION_COUNT; i++) {
+    const View &v = view[i];
+    if (!stations[i].active || !v.valid) continue;
+    any = true;
+    if (follow[i].fast || (!v.working && (v.gate || v.cali.pending || v.cali.running))) near = true;
+  }
+  if (!any) return;
+  uint32_t every = !caliReadable() ? CALI_ABSENT_MS
+                   : caliRead.state == CP_ERROR ? CALI_ERROR_MS : (near ? CALI_NEAR_MS : CALI_FAR_MS);
+  if (!caliRead.tried || millis() - caliRead.triedAt >= every) readCalibrations();
 }
 
 static bool fastActive(const Follow &f) {
   return f.fast && millis() - f.fastStart < FAST_FOLLOW_MS;
 }
 
-// The plate was just released: watch that printer closely for a while.
+// The plate was just released: show at once what follows (a planned
+// calibration comes by itself now), and watch that printer closely for a while.
 static void onCleared(int i) {
-  stations[i].awaiting = false;
+  view[i].gate = false;
+  applyLed(i);
   Follow &f = follow[i];
   f.fast = true;
   f.fastStart = millis();
   f.lastFast = 0;
 }
 
-// Fade while the printer runs a maintenance calibration. Bambuddy keeps the
-// last job of a printer that dropped off MQTT, so only a connected printer's
-// job counts.
-static void trackMaintenance(int i, const PrinterStatus &ps) {
-  Station &st = stations[i];
-  bool live = ps.connected && printerWorking(ps.state);
-  bool show = settings.caliMode > 0 && live && isMaintenanceJob(ps.gcodeFile, ps.subtaskName);
-  if (show != st.maintenance)
-    Serial.printf("[wartung] Knopf %s: Kalibrierlauf %s\n", stationName(i), show ? "läuft" : "beendet");
-  st.maintenance = show;
-  lockedCopy(diag.st[i].stage, sizeof(diag.st[i].stage),
-             (live && ps.stgCur >= 0 && ps.stgCur < 255) ? ps.stgName : String(""));
-  // The job's name as the printer reports it, for the status page: tells a
-  // print from a calibration run, and names a calibration this board does
-  // not recognise yet.
-  String job = ps.subtaskName.length() ? ps.subtaskName : ps.gcodeFile;
-  lockedCopy(diag.st[i].job, sizeof(diag.st[i].job), live ? job : String(""));
-}
-
 static void pollStation(int i) {
   Station &st = stations[i];
+  View &v = view[i];
+  int id = v.printerId;
   PrinterStatus ps;
-  ApiResult r = bambuddy.getStatus(st.printerId, ps);
+  ApiResult r = bambuddy.getStatus(id, ps);
+  hbWorker = millis();
+  if (st.printerId != id) return;  // the button got another printer meanwhile
   diag.polls++;
   if (r.ok && ps.valid) {
-    st.awaiting = ps.awaitingPlateClear;
-    st.chamberLight = ps.chamberLight;
+    // Bambuddy keeps the last state, job and light of a printer that dropped
+    // off MQTT; only a connected printer's count. The gate is Bambuddy's own
+    // and stands either way (with Auto Off the printer is off by then).
+    bool working = ps.connected && stateIsWorking(ps.state.c_str());
+    bool turned = !v.valid || v.gate != ps.awaitingPlateClear || v.working != working;
+    if (!v.valid || v.working != working) v.turnedAt = millis();
+    v.valid = true;
+    v.lost = false;
+    v.connected = ps.connected;
+    v.working = working;
+    v.gate = ps.awaitingPlateClear;
+    v.caliJob = working && isCalibrationJob(ps.gcodeFile.c_str(), ps.subtaskName.c_str());
+    st.chamberLight = ps.connected && ps.chamberLight;
     st.online = ps.connected;
-    st.noLink = false;
     diag.st[i].fails = 0;
     diag.st[i].lastOkAt = millis();
     diag.lastOkAt = millis();
     lockedCopy(diag.st[i].state, sizeof(diag.st[i].state), ps.state);
     lockedCopy(diag.st[i].lastError, sizeof(diag.st[i].lastError), "");
-    trackMaintenance(i, ps);
+    lockedCopy(diag.st[i].stage, sizeof(diag.st[i].stage),
+               (working && ps.stgCur >= 0 && ps.stgCur < 255) ? ps.stgName : String(""));
+    // The job's name as the printer reports it, for the status page: tells a
+    // print from a calibration run, and names a calibration this board does
+    // not recognise yet.
+    String job = ps.subtaskName.length() ? ps.subtaskName : ps.gcodeFile;
+    lockedCopy(diag.st[i].job, sizeof(diag.st[i].job), working ? job : String(""));
+    diag.st[i].working = working;
+    // A job ended or a plate came up for release: ask what comes next before
+    // the LED says anything, so it never starts out with the wrong pattern.
+    if (turned && caliReadable() && !throttledNow() && !pressWaiting()) readCalibrations();
+    publishCali(i);
   } else {
     diag.errors++;
     diag.st[i].fails++;
@@ -256,9 +409,10 @@ static void pollStation(int i) {
     }
     lockedCopy(diag.st[i].lastError, sizeof(diag.st[i].lastError), r.error);
     noteError(i, String(tr("Status Knopf ", "Status button ")) + stationName(i) + ": " + r.error, true);
-    if (diag.st[i].fails >= 3) st.noLink = true;
+    if (diag.st[i].fails >= 3) v.lost = true;
     Serial.printf("[bambuddy] Status Knopf %s: %s\n", stationName(i), r.error.c_str());
   }
+  applyLed(i);
 }
 
 static void runJob() {
@@ -311,6 +465,7 @@ static void runJob() {
         saved = true;
       }
       settings.unlock();
+      if (saved) caliRestart = true;
       if (saved) Serial.println("[bambuddy] Getestete Adresse und Key gespeichert");
     }
     xSemaphoreTake(mux, portMAX_DELAY);
@@ -325,10 +480,10 @@ static void runJob() {
     Station &st = stations[job.station];
     st.busy = true;
     ApiResult r = bambuddy.clearPlate(st.printerId);
-    st.busy = false;
     recordClear(job.station, r);
-    st.feedback(r.ok);
     if (r.ok) onCleared(job.station);
+    st.feedback(r.ok);
+    st.busy = false;
     xSemaphoreTake(mux, portMAX_DELAY);
     job.result = r;
     xSemaphoreGive(mux);
@@ -357,6 +512,7 @@ static void watchdogTask(void *) {
 
 static void workerTask(void *) {
   uint32_t lastPoll = 0;
+  bool pollNow = true;  // don't wait for the interval (a flag: "lastPoll = 0" did nothing right after boot)
   for (;;) {
     hbWorker = millis();
     if (job.kind != JOB_NONE && !job.done) runJob();
@@ -368,6 +524,18 @@ static void workerTask(void *) {
     uint32_t interval = settings.pollIntervalMs;
     settings.unlock();
     bool canTalk = link && configured && enabled;
+    pollingOff = configured && !enabled;
+    for (int i = 0; i < STATION_COUNT; i++) {
+      // Another printer on this button, or no link: what was known is void.
+      // The LED shows "no link" until Bambuddy has answered for the printer.
+      if (view[i].printerId == stations[i].printerId && (canTalk || !view[i].valid)) continue;
+      view[i] = View();
+      view[i].printerId = stations[i].printerId;
+      stations[i].chamberLight = false;
+      publishCali(i);
+      follow[i].fast = false;
+      pollNow = true;
+    }
 
     // Button presses first — that is what someone is standing there waiting for.
     for (int i = 0; i < STATION_COUNT; i++) {
@@ -396,14 +564,12 @@ static void workerTask(void *) {
       }
       st.busy = true;
       ApiResult r = bambuddy.clearPlate(st.printerId);
-      st.busy = false;
       hbWorker = millis();
       recordClear(i, r);
-      st.feedback(r.ok);
-      if (r.ok) {
-        onCleared(i);
-        lastPoll = 0;  // re-poll immediately so the LED reflects reality
-      }
+      if (r.ok) onCleared(i);
+      st.feedback(r.ok);  // before busy ends, so nothing flashes in between
+      st.busy = false;
+      pollNow = true;  // so the LED reflects reality
     }
 
     if (canTalk) {
@@ -420,36 +586,29 @@ static void workerTask(void *) {
 
       uint32_t iv = interval;
       if (throttled && iv < 15000) iv = 15000;
-      if (millis() - lastPoll >= iv) {
+      if (pollNow || millis() - lastPoll >= iv) {
+        pollNow = false;
         lastPoll = millis();
         for (int i = 0; i < STATION_COUNT; i++) {
           if (!stations[i].active) continue;
           if (follow[i].fast) continue;  // polled by the fast follow below
-          if (pressAt[0] || pressAt[1]) break;  // a press is waiting: serve it first
+          if (pressWaiting()) break;  // serve it first; it triggers a new poll
           pollStation(i);
-          hbWorker = millis();
         }
       }
       uint32_t fastIv = interval < FAST_POLL_MS ? interval : FAST_POLL_MS;
       for (int i = 0; i < STATION_COUNT; i++) {
         Follow &f = follow[i];
         if (!f.fast) continue;
-        if (pressAt[0] || pressAt[1]) break;
+        if (pressWaiting()) break;
         if (millis() - f.lastFast >= fastIv) {
           f.lastFast = millis();
           pollStation(i);
-          hbWorker = millis();
         }
       }
-    } else {
-      for (int i = 0; i < STATION_COUNT; i++) {
-        // Deliberately switched off: plain idle LED. Otherwise: "no link".
-        stations[i].noLink = !(configured && !enabled);
-        stations[i].awaiting = false;
-        stations[i].maintenance = false;
-        follow[i].fast = false;
-      }
+      stepCalibrations(throttled);
     }
+    for (int i = 0; i < STATION_COUNT; i++) applyLed(i);
     vTaskDelay(pdMS_TO_TICKS(50));
   }
 }
@@ -563,21 +722,36 @@ static void handleStatus() {
     doc["lastErrorOver"] = over;
   }
   doc["lastClear"] = String(diag.lastClear);
+  doc["caliPlan"] = diag.caliPlan;
+  if (diag.caliError[0]) doc["caliError"] = String(diag.caliError);
   JsonArray arr = doc["stations"].to<JsonArray>();
   for (int i = 0; i < STATION_COUNT; i++) {
     JsonObject o = arr.add<JsonObject>();
     o["printerId"] = stations[i].printerId;
-    o["awaiting"] = (bool)stations[i].awaiting;
+    // What the LED shows (LedMode). Every other word about the printer on
+    // the page follows from it, so page and LED always agree.
+    uint8_t m = stations[i].mode;
+    o["led"] = m;
+    o["awaiting"] = m == LED_AWAIT || m == LED_CALI_NEXT;
     o["light"] = (bool)stations[i].chamberLight;
     o["online"] = (bool)stations[i].online;
-    o["noLink"] = (bool)stations[i].noLink;
+    o["noLink"] = m == LED_NOLINK;
+    o["working"] = diag.st[i].working;
     o["state"] = String(diag.st[i].state);
     o["error"] = String(diag.st[i].lastError);
     o["fails"] = diag.st[i].fails;
     o["okAgo"] = diag.st[i].lastOkAt ? (int)((millis() - diag.st[i].lastOkAt) / 1000) : -1;
     o["stage"] = String(diag.st[i].stage);
     o["job"] = String(diag.st[i].job);
-    o["maint"] = (bool)stations[i].maintenance;
+    if (diag.st[i].caliName[0]) {
+      JsonObject c = o["cali"].to<JsonObject>();
+      c["name"] = String(diag.st[i].caliName);
+      c["action"] = String(diag.st[i].caliAction);
+      c["pending"] = diag.st[i].caliPending;
+      c["reason"] = String(diag.st[i].caliReason);
+      if (diag.st[i].caliBed >= 0) c["bed"] = diag.st[i].caliBed;
+      if (diag.st[i].caliBelow >= 0) c["below"] = diag.st[i].caliBelow;
+    }
   }
   xSemaphoreGive(mux);
   sendJson(doc);
@@ -822,14 +996,10 @@ static void handleJob() {
 
 static void applyStations() {
   for (int i = 0; i < STATION_COUNT; i++) {
+    // The worker sees the changed number and starts over for that button.
     stations[i].printerId = settings.stations[i].printerId;
     stations[i].active = settings.stations[i].printerId > 0;
     stations[i].idleMode = settings.idleLed;
-    if (!stations[i].active) {
-      stations[i].awaiting = false;
-      stations[i].chamberLight = false;
-      stations[i].maintenance = false;
-    }
   }
 }
 
@@ -895,6 +1065,7 @@ static void handleSave() {
   settings.save();
   settings.unlock();
 
+  if (!in["host"].isNull() || k.length()) caliRestart = true;
   applyStations();
   net.applyTxPower();
   // Only settings that change how we talk to Bambuddy lift a 429 back-off;
@@ -1098,8 +1269,7 @@ void setup() {
   for (int i = 0; i < STATION_COUNT; i++) {
     stations[i].begin(i, settings.stations[i].ledPin, settings.stations[i].buttonPin,
                       settings.stations[i].printerId);
-    stations[i].idleMode = settings.idleLed;
-    stations[i].noLink = true;  // until the first successful poll
+    stations[i].idleMode = settings.idleLed;  // the LED shows "no link" until the first answer
   }
 
   // Holding button A during boot opens the setup network (the stored

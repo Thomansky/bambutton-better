@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 #define STATION_COUNT 2
-#define FW_VERSION "2.3.1"
+#define FW_VERSION "2.4.0"
 
 struct StationCfg {
   int printerId = 0;  // 0 = no printer assigned
@@ -42,8 +42,8 @@ class Settings {
   // press on any button, button A at boot, the web UI or the flash page
   // (USB) open it again.
   uint8_t apTimeoutMin = 15;
-  // Fade the LED while the printer runs a maintenance calibration (its own
-  // calibration job, not the start of a print): 0 = off, 1 = on (default).
+  // Show calibrations on the LED: one that the next plate release starts
+  // (3 quick + 1 short) and one that runs (fade). 0 = off, 1 = on (default).
   uint8_t caliMode = 1;
 
   void load();

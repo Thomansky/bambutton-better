@@ -69,8 +69,8 @@ Oberfläche. Das geht auch später jederzeit: Board anstecken, auf der Flash-Sei
    laden“**, den zwei Knöpfen Drucker zuordnen, speichern. Ein erfolgreicher Test speichert
    Adresse und Key sofort und zeigt, welche Rechte Bambuddy dem Key gibt.
 
-Der API-Key wird in Bambuddy unter *Settings → API Keys* angelegt. Er braucht die Schalter
-**Read Status** (Statusabfrage) und **Control Printer** (Platte freigeben; bei einem neuen Key
+Der API-Key wird in Bambuddy unter *Einstellungen → API-Schlüssel* angelegt. Er braucht die Schalter
+**„Status lesen“** (Statusabfrage) und **„Drucker steuern“** (Platte freigeben; bei einem neuen Key
 standardmäßig aus). Die Statusseite zeigt die ersten Zeichen des gespeicherten Keys
 (`bb_xxxxx…`), genau den Anfang, den Bambuddy in seiner Key-Liste anzeigt. So siehst du,
 welchen Key das Board benutzt.
@@ -117,36 +117,42 @@ Alles dazwischen bewirkt nichts.
 |---|---|
 | aus | kein Drucker zugeordnet (oder Ruhezustand „immer aus“) |
 | folgt dem Kammerlicht | Normalbetrieb (umstellbar auf „immer an“ / „immer aus“) |
-| langsames Blinken (0,4 s) | Platte muss geräumt werden |
-| langsames Auf- und Abfaden (3 s) | der Drucker führt einen **Wartungs-/Kalibrierlauf** aus — einen eigenen Kalibrierjob, nicht den Start eines Drucks |
+| gleichmäßiges Blinken (0,4 s) | Platte räumen — der nächste Knopfdruck gibt den **nächsten Druck** frei |
+| 3× schnell + 1× kurz | Platte räumen — der nächste Knopfdruck gibt eine **Kalibrierung** frei |
+| langsames Auf- und Abfaden (3 s) | eine **Kalibrierung** läuft oder startet gleich von selbst; nichts zu drücken |
 | sehr schnelles Blinken | Anfrage an Bambuddy läuft gerade |
 | zwei ruhige Blinker nach dem Druck | Bambuddy hat die Freigabe angenommen |
 | kurzes Flackern nach dem Druck | Freigabe abgelehnt oder nicht zustellbar (kein WLAN, Bambuddy nicht erreichbar, Drucker wartet nicht) |
 | kurzer Blitz alle 2 s | keine Verbindung: kein WLAN oder Bambuddy antwortet nicht |
 | schnelles Blinken auf Knopfdruck in der Oberfläche | „Identify“ — zeigt, welcher Knopf gemeint ist |
 
-**Wartungs-Anzeige** (Schritt 3 der Weboberfläche, standardmäßig an):
+**Kommt ein Druck oder eine Kalibrierung?** (*Kalibrierungen anzeigen*, Schritt 3 der
+Weboberfläche, standardmäßig an)
 
-- Das Freigeben der Platte zeigt immer das normale langsame Blinken, egal was der nächste
-  Druck zum Start kalibriert. Bettvermessung, Flusskalibrierung oder Schwingungskompensation
-  zu Beginn eines Drucks gehören zu diesem Druck und zeigen nichts Besonderes.
-- Die LED fadet nur, solange der Drucker einen **eigenen Kalibrierjob** ausführt:
-  Bettvermessung, Schwingungs- und Motorgeräusch-Kalibrierung (`auto_cali_for_user` oder
-  jeder Kalibrier-G-Code von Bambu unter `/usr/...`) und die manuelle Flussdynamik-Kalibrierung
-  (`pa_line_calib_mode`, `pa_pattern_calib_mode`), gestartet aus dem Kalibrier-Tab von Bambu
-  Studio, am Druckerdisplay oder über Bambuddy. Das Board erkennt sie am Jobnamen, genauso wie
-  Bambuddy sie aus dem Archiv heraushält. Die Flusslinie, die ein Druck vor dem Start legt
-  (`auto_pa_line_calib_mode`), gehört zum Druck und fadet nicht. Der Lauf für
-  Bewegungsgenauigkeit / Vision Encoder des H2D nutzt sehr wahrscheinlich ebenfalls eine Datei
-  unter `/usr/...`, das ist aber noch nicht bestätigt: Fadet er nicht, zeigt die Statusseite
-  den gemeldeten Jobnamen (*Job: …* unter dem Knopf), und der lässt sich nachtragen.
-- Verliert Bambuddy die Verbindung zum Drucker, endet das Faden, weil dessen zuletzt
-  gemeldeter Job veraltet ist. Die Statusseite zeigt „Wartung läuft: <Phase>“ und während
-  jedes Jobs die aktuelle Phase.
-- Ein Muster für „nach dem Freigeben steht ein Wartungslauf an“ braucht eine Kalibrierung,
-  die Bambuddy selbst einplant; das ist in
-  [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127) gewünscht. Sobald
-  Bambuddy so eine Kalibrierung ausführt, zeigt das Faden sie bereits an.
+- Ein Knopfdruck macht immer dasselbe: Er meldet Bambuddy, dass die Platte frei ist. Was dann
+  passiert, entscheidet Bambuddy, und die LED zeigt es vorher an. Hat Bambuddy für den Drucker
+  eine Kalibrierung eingeplant, die nur noch auf die Platte wartet, blinkt die LED *3× schnell +
+  1× kurz* statt gleichmäßig.
+- Nach diesem Druck fadet die LED, bis die Kalibrierung vorbei ist — auch solange Bambuddy noch
+  wartet, bis das Druckbett abgekühlt ist. Danach steht die Platte wieder zur Freigabe an, und
+  die LED zeigt, was als Nächstes kommt: noch eine Kalibrierung oder ein Druck.
+- Das braucht ein Bambuddy, das Kalibrierungen nach seinem Wartungsplan selbst startet
+  (`GET /maintenance/runs/active`, gewünscht in
+  [maziggy/bambuddy#3127](https://github.com/maziggy/bambuddy/issues/3127)). Mit jedem anderen
+  Bambuddy zeigt das Freigeben immer das gleichmäßige Blinken; die Statusseite weist darauf hin.
+  Der API-Key braucht dafür kein weiteres Recht als „Status lesen“.
+- Für die Vision-Encoder-Kalibrierung der H2-Serie muss vor dem Knopfdruck die Platte getauscht
+  werden. Die LED unterscheidet die Kalibrierungen nicht; die Statusseite nennt die nächste beim
+  Namen.
+- Die LED fadet auch bei einer Kalibrierung, die im Kalibrier-Tab von Bambu Studio oder am
+  Drucker gestartet wurde. Das Board erkennt sie wie Bambuddy am Jobnamen: `auto_cali_for_user`,
+  `auto_cali_for_user_param`, `calibrate_motion_precision`, `pa_line_calib_mode`,
+  `pa_pattern_calib_mode` und alles unter `/usr/...`. Kalibrierschritte zu Beginn eines Drucks
+  (`auto_pa_line_calib_mode`, Bettvermessung …) gehören zum Druck und faden nicht.
+- Solange ein Drucker einen Job hat, fordert die LED nie zum Räumen auf — auch dann nicht, wenn
+  ein Druck aus dem Slicer oder am Drucker gestartet wurde, ohne die Platte vorher freizugeben.
+- Ein ausgeschalteter oder getrennter Drucker zeigt kein Kammerlicht. Eine Platte, die noch
+  freigegeben werden muss, blinkt weiter.
 - 90 Sekunden lang nach einem erfolgreichen Tastendruck fragt das Board diesen Drucker
   mindestens alle 2 Sekunden bei Bambuddy ab, damit der Jobstart schnell an der LED ankommt
   (nicht, solange Bambuddy das Board mit HTTP 429 drosselt).
@@ -155,8 +161,8 @@ Alles dazwischen bewirkt nichts.
 
 Der Bereich **Status & Diagnose** in der Weboberfläche zeigt live: WLAN-Zustand mit
 Empfangsqualität, Grund des letzten fehlgeschlagenen Verbindungsversuchs, ob das
-Setup-Netz offen ist, pro Knopf den Drucker (online/offline, Zustand, Platte, Licht)
-und den letzten Fehler, sowie Zahl und Fehler der Bambuddy-Abfragen.
+Setup-Netz offen ist, pro Knopf den Drucker, was die LED gerade zeigt und warum, und
+den letzten Fehler, sowie Zahl und Fehler der Bambuddy-Abfragen.
 **„Knopf jetzt testen“** löst exakt denselben `clear-plate`-Aufruf aus wie ein echter
 Tastendruck und zeigt HTTP-Status, Antwort und Dauer — ohne serielle Konsole.
 
@@ -191,13 +197,13 @@ Bambuddy-Fehler.
 **Bambuddy-Fehler**
 - *HTTP 401*: Bambuddy akzeptiert den Key gar nicht — unbekannt, deaktiviert, abgelaufen oder
   gelöscht (wird der Benutzer gelöscht, dem er gehört, verschwindet der Key mit; ebenso beim
-  Zurückspielen einer älteren Datenbank). Das ist nie ein fehlendes Recht. Den Key-Anfang auf der Statusseite mit *Settings → API Keys*
+  Zurückspielen einer älteren Datenbank). Das ist nie ein fehlendes Recht. Den Key-Anfang auf der Statusseite mit *Einstellungen → API-Schlüssel*
   vergleichen, bei Bedarf einen neuen Key anlegen und über „Testen, speichern & Drucker laden“
   eintragen. Ein einzelner 401 mit dem Vermerk „seitdem wieder OK“ war ein kurzer Aussetzer bei
   Bambuddy.
 - *HTTP 403*: Der Key ist gültig, aber ein Recht fehlt, oder das Konto seines Besitzers ist
-  deaktiviert; die Meldung nennt den Grund. Die Statusabfrage braucht **Read Status**, der Knopf
-  braucht **Control Printer**.
+  deaktiviert; die Meldung nennt den Grund. Die Statusabfrage braucht **„Status lesen“**, der Knopf
+  braucht **„Drucker steuern“**.
 - *HTTP 503*: Bambuddy konnte den Key kurz nicht prüfen; das erholt sich von selbst.
 - *HTTP 404*: Adresse zeigt nicht auf Bambuddy oder die Drucker-ID existiert nicht mehr.
 - *HTTP 400 beim Test*: kein Fehler — der Drucker wartet gerade nicht auf eine

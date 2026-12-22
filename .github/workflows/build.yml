@@ -36,6 +36,11 @@ jobs:
       - name: Build
         run: pio run -e esp32-c3-super-mini
 
+      # The real firmware against a simulated Bambuddy: does the LED show what
+      # the printer's status means?
+      - name: Test LED behaviour
+        run: sh test/host/run.sh
+
       - name: Collect flash images
         run: |
           BUILD=.pio/build/esp32-c3-super-mini

@@ -7,6 +7,9 @@ static const uint32_t LONG_PRESS_MS = 5000;   // held this long: open the setup 
 static const uint16_t FULL = 1023;            // 10-bit PWM
 static const uint32_t PWM_HZ = 5000;          // well above flicker, fine for a plain LED
 static const uint32_t BREATHE_MS = 3000;      // one fade up and down
+static const uint32_t CALI_NEXT_MS = 2400;    // one "3 quick + 1 short" cycle
+static const uint32_t FB_OK_MS = 880;         // two calm blinks, 220 ms on and off
+static const uint32_t FB_FAIL_MS = 1500;      // flicker
 
 void Station::begin(int idx, int ledPin, int buttonPin, int printerId_) {
   index = idx;
@@ -72,14 +75,22 @@ bool Station::consumeLongPress() {
 }
 
 void Station::identify(uint32_t durationMs) {
-  _identifyUntil = millis() + durationMs;
-  if (_identifyUntil == 0) _identifyUntil = 1;
+  _identifyAt = millis();
+  _identifyMs = durationMs;
+  _identify = true;
 }
 
 void Station::feedback(bool ok) {
   _fbOk = ok;
-  _fbUntil = millis() + (ok ? 900 : 1500);
-  if (_fbUntil == 0) _fbUntil = 1;
+  _fbAt = millis();
+  _fb = true;
+}
+
+// Time since a start another task may have stamped a moment after "now" was
+// read: that is "just started", not 49 days ago.
+static uint32_t since(uint32_t now, uint32_t start) {
+  uint32_t d = now - start;
+  return (int32_t)d < 0 ? 0 : d;
 }
 
 // Slow fade up and down. A triangle wave squared approximates the eye's
@@ -94,30 +105,40 @@ static uint16_t breathe(uint32_t now) {
   return (uint16_t)level;
 }
 
+// Three quick flashes, a pause, one short flash, a longer pause: unlike the
+// even 400 ms blink of a plain plate release, so "the next press starts a
+// calibration" is told apart at a glance.
+static bool caliNextOn(uint32_t now) {
+  uint32_t p = now % CALI_NEXT_MS;
+  if (p < 600) return (p % 240) < 120;  // 0-120, 240-360, 480-600 ms
+  return p >= 1000 && p < 1090;
+}
+
 void Station::updateLed(uint32_t now) {
   if (_led < 0) return;
+  if (_identify && since(now, _identifyAt) >= _identifyMs) _identify = false;
+  if (_fb && since(now, _fbAt) >= (_fbOk ? FB_OK_MS : FB_FAIL_MS)) _fb = false;
+  uint8_t m = mode;  // read once: the worker task may change it meanwhile
   bool on;
-  // Forget expired deadlines: an old "until" compared as a signed difference
-  // looks like the future again after 24.8 days and would bring the identify
-  // blink or the feedback flicker back for weeks.
-  if (_identifyUntil != 0 && (int32_t)(_identifyUntil - now) <= 0) _identifyUntil = 0;
-  if (_fbUntil != 0 && (int32_t)(_fbUntil - now) <= 0) _fbUntil = 0;
-  if (_identifyUntil != 0 && (int32_t)(_identifyUntil - now) > 0) {
-    on = ((now / 150) % 2) == 0;          // fast blink: "this is the one"
-  } else if (_fbUntil != 0 && (int32_t)(_fbUntil - now) > 0) {
-    on = _fbOk ? ((now / 220) % 2) == 0   // two calm blinks: accepted
-               : ((now / 45) % 2) == 0;   // flicker: rejected / failed
+  if (_identify) {
+    on = ((since(now, _identifyAt) / 150) % 2) == 0;  // fast blink: "this is the one"
+  } else if (_fb) {
+    uint32_t t = since(now, _fbAt);
+    on = _fbOk ? ((t / 220) % 2) == 0     // two calm blinks: accepted
+               : ((t / 45) % 2) == 0;     // flicker: rejected / failed
   } else if (!active) {
     on = false;                           // no printer assigned -> dark
   } else if (busy) {
     on = ((now / 80) % 2) == 0;           // very fast: request in flight
-  } else if (noLink) {
+  } else if (m == LED_NOLINK) {
     on = (now % 2000) < 70;               // heartbeat blip: no connection
-  } else if (maintenance) {
-    writeLevel(breathe(now));             // maintenance calibration running
+  } else if (m == LED_CALI_RUN) {
+    writeLevel(breathe(now));             // calibrating, or about to
     return;
-  } else if (awaiting) {
-    on = ((now / 400) % 2) == 0;          // slow blink: plate needs clearing
+  } else if (m == LED_CALI_NEXT) {
+    on = caliNextOn(now);                 // releasing the plate starts a calibration
+  } else if (m == LED_AWAIT) {
+    on = ((now / 400) % 2) == 0;          // releasing the plate lets the next print start
   } else if (idleMode == IDLE_ON) {
     on = true;
   } else if (idleMode == IDLE_OFF) {

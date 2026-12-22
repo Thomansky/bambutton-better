@@ -35,6 +35,23 @@ struct KeyCheck {
   String owner;           // the key's owner as Bambuddy reports it
 };
 
+// One calibration Bambuddy has planned or started by itself (its maintenance
+// plan, GET /maintenance/runs/active).
+struct CaliRun {
+  int id = 0;
+  String name;            // the maintenance type's name
+  String action;          // "calibration" / "motion_precision" (vision encoder)
+  String reason;          // what a waiting one waits for, "" = nothing (yet)
+  float bed = -1;         // bed temperature now, and …
+  float below = -1;       // … what it has to fall below; -1 = not said
+};
+// Where one printer stands in that list.
+struct CaliLine {
+  bool running = false;   // "now" is on the printer
+  bool pending = false;   // "next" is the first one waiting
+  CaliRun now, next;
+};
+
 class Bambuddy {
  public:
   // Uses the given host/key (connection test from the web UI) …
@@ -45,6 +62,9 @@ class Bambuddy {
   // … or the stored configuration.
   ApiResult getStatus(int printerId, PrinterStatus &out);
   ApiResult clearPlate(int printerId);
+  // Fills out[k] for printer ids[k]. HTTP 404: this Bambuddy does not start
+  // calibrations by itself.
+  ApiResult getCalibrations(const int *ids, int n, CaliLine *out);
 
  private:
   // With streamDoc/filter set, a 2xx body is parsed straight from the socket
