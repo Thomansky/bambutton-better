@@ -34,10 +34,9 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
 .prog{margin-top:10px;font-size:13px;padding:9px;border-radius:8px;background:var(--bg);display:none}
 .prog.on{display:block}.prog:before{content:"⏳ "}
 .chk{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--ink);font-size:14px}.chk input{width:auto;margin:0}
-.badge.upd{cursor:pointer;color:var(--acc);border-color:var(--acc)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--mut)}.dot.g{background:var(--ok)}.dot.r{background:var(--err)}.dot.y{background:var(--warn)}
 </style></head><body><div class="wrap">
-<h1>Bambutton <span class="badge" id="ver"></span><span class="badge upd hide" id="updBadge" onclick="openUpdate()"></span><button class="lang" id="langBtn" onclick="toggleLang()">EN</button></h1>
+<h1>Bambutton <span class="badge" id="ver"></span><button class="lang" id="langBtn" onclick="toggleLang()">EN</button></h1>
 <p class="sub" id="lead" data-t="lead_loading">Wird geladen …</p>
 <div id="offline" class="msg err" data-t="offline">Keine Antwort vom Board. Ist dein Gerät noch mit dem richtigen WLAN verbunden?</div>
 
@@ -125,10 +124,6 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
     <button onclick="saveAll('m5')" data-t="bSaveSettings">Einstellungen speichern</button>
     <button class="sec" onclick="portal()" data-t="bPortal">Setup-Netz für 10 Minuten öffnen</button>
     <div id="m5" class="msg"></div>
-    <label data-t="lOnline">Online-Update von GitHub</label>
-    <div id="updInfo" class="msg on"></div>
-    <button id="updBtn" onclick="updAction()" data-t="bUpdCheck">Nach Updates suchen</button>
-    <small data-t="hintOnline">Holt die neueste Firmware direkt von der Bambutton-Seite auf GitHub. Installiert wird nur eine Datei, deren Prüfsumme stimmt; Einstellungen bleiben erhalten. Das Board sucht außerdem einmal am Tag von selbst und zeigt oben einen Hinweis, installiert aber nie ohne Klick.</small>
     <label data-t="lFw">Neue firmware.bin</label>
     <input id="fw" type="file" accept=".bin">
     <button class="sec" onclick="ota()" data-t="bOta">Hochladen &amp; neu starten</button>
@@ -168,7 +163,7 @@ lApPass:'Passwort für das Setup-Netz „Bambutton-Setup“',pApPass:'leer = off
 bSaveSettings:'Einstellungen speichern',bPortal:'Setup-Netz für 10 Minuten öffnen',
 lApTimeout:'Setup-Netz ohne Heimnetz automatisch schließen nach',optNever:'nie',
 hintApTimeout:'Gilt, wenn das Heimnetz nicht erreichbar ist. Wieder öffnen: einen Knopf 5 Sekunden halten, Knopf A beim Einschalten, hier per Schaltfläche oder per USB über die Flash-Seite. Bei bestehender Heimnetz-Verbindung schließt es ohnehin nach 90 s.',
-r_apTimedOut:'geschlossen (Zeit abgelaufen) – Knopf 5 s halten zum Öffnen',lOnline:'Online-Update von GitHub',bUpdCheck:'Nach Updates suchen',bUpdInstall:'Jetzt auf v%1 aktualisieren',hintOnline:'Holt die neueste Firmware direkt von der Bambutton-Seite auf GitHub. Installiert wird nur eine Datei, deren Prüfsumme stimmt; Einstellungen bleiben erhalten. Das Board sucht außerdem einmal am Tag von selbst und zeigt oben einen Hinweis, installiert aber nie ohne Klick.',u_idle:'Installiert: v%1. Noch nicht nach Updates gesucht.',u_checking:'Suche nach Updates …',u_current:'v%1 ist aktuell (geprüft vor %2).',u_available:'Neue Version v%1 verfügbar (installiert: v%2, Build %3).',u_downloading:'Lade v%1 … %2 % – nicht ausschalten.',u_done:'v%1 installiert – das Board startet neu. Seite in etwa 20 Sekunden neu laden.',u_failed:'Update fehlgeschlagen: %1',u_arm:'Installiert v%1 und startet neu',badgeUpd:'Update v%1',lFw:'Neue firmware.bin',bOta:'Hochladen & neu starten',bReboot:'Nur neu starten',
+r_apTimedOut:'geschlossen (Zeit abgelaufen) – Knopf 5 s halten zum Öffnen',lFw:'Neue firmware.bin',bOta:'Hochladen & neu starten',bReboot:'Nur neu starten',
 m_scan:'Suche Netzwerke …',m_scanFail:'Suche fehlgeschlagen – bitte noch einmal auf ↻ tippen.',m_scanOk:'%1 Netzwerke gefunden (nur 2,4 GHz sichtbar).',
 m_scanTesting:'Während eines Verbindungsversuchs wird nicht gesucht.',m_noBoard:'Keine Antwort vom Board.',m_pickSsid:'Bitte ein WLAN auswählen oder eintragen.',
 m_connecting:'Verbinde mit „%1“ …',m_wait:'Warte auf das Board … (die Verbindung zum Setup-Netz kann kurz aussetzen, bitte warten)',
@@ -220,7 +215,7 @@ lApPass:'Password for the setup network “Bambutton-Setup”',pApPass:'empty = 
 bSaveSettings:'Save settings',bPortal:'Open setup network for 10 minutes',
 lApTimeout:'Close the setup network automatically after (without home network)',optNever:'never',
 hintApTimeout:'Applies while the home network is unreachable. To reopen: hold a button for 5 seconds, hold button A while powering on, use the button here, or use USB via the flash page. With the home network connected it closes after 90 s anyway.',
-r_apTimedOut:'closed (timed out) – hold a button 5 s to reopen',lOnline:'Online update from GitHub',bUpdCheck:'Check for updates',bUpdInstall:'Update to v%1 now',hintOnline:'Fetches the newest firmware straight from the Bambutton page on GitHub. Only a file whose checksum matches is installed; settings are kept. The board also checks once a day on its own and shows a hint at the top, but never installs without a click.',u_idle:'Installed: v%1. Not checked for updates yet.',u_checking:'Checking for updates …',u_current:'v%1 is up to date (checked %2 ago).',u_available:'New version v%1 available (installed: v%2, build %3).',u_downloading:'Downloading v%1 … %2 % – do not power off.',u_done:'v%1 installed – the board is restarting. Reload the page in about 20 seconds.',u_failed:'Update failed: %1',u_arm:'Installs v%1 and restarts',badgeUpd:'Update v%1',lFw:'New firmware.bin',bOta:'Upload & restart',bReboot:'Restart only',
+r_apTimedOut:'closed (timed out) – hold a button 5 s to reopen',lFw:'New firmware.bin',bOta:'Upload & restart',bReboot:'Restart only',
 m_scan:'Scanning for networks …',m_scanFail:'Scan failed – please tap ↻ again.',m_scanOk:'%1 networks found (only 2.4 GHz visible).',
 m_scanTesting:'No scanning while a connection attempt is running.',m_noBoard:'No answer from the board.',m_pickSsid:'Please choose or enter a network.',
 m_connecting:'Connecting to “%1” …',m_wait:'Waiting for the board … (the setup network may drop for a moment, please wait)',
@@ -395,39 +390,6 @@ function testClear(i){
     },0);
   }).catch(function(){msg('m4','err',T('m_noBoard'))});
 }
-var U=null,updTimer=0;
-function openUpdate(){var a=$('advDetails');a.open=true;$('updInfo').scrollIntoView({behavior:'smooth',block:'center'})}
-function renderUpdate(u){
-  if(!u)return;U=u;
-  var b=$('updBtn'),i=$('updInfo'),t,c='';
-  if(u.state==='checking'){t=T('u_checking')}
-  else if(u.state==='downloading'){t=T('u_downloading',u.latest,u.size?Math.floor(u.got*100/u.size):0)}
-  else if(u.state==='done'){t=T('u_done',u.latest);c='ok'}
-  else if(u.state==='failed'){t=T('u_failed',u.error);c='err'}
-  else if(u.state==='available'||u.newer){t=T('u_available',u.latest,u.installed,u.commit||'?');c='warn'}
-  else if(u.state==='current'){t=T('u_current',u.installed,fmtS(u.checkedAgo))}
-  else t=T('u_idle',u.installed);
-  var armLive=armed.upd&&Date.now()-armed.upd<8000&&u.newer&&u.state!=='downloading'&&u.state!=='done';
-  if(!u.newer||u.state==='downloading'||u.state==='done')armed.upd=0;
-  if(!armLive){i.className='msg on '+c;i.textContent=t}
-  var avail=u.newer&&u.state!=='downloading'&&u.state!=='done';
-  b.textContent=avail?T('bUpdInstall',u.latest):T('bUpdCheck');
-  b.className=avail?'':'sec';
-  b.disabled=u.busy||u.state==='downloading'||u.state==='done';
-  var bd=$('updBadge');
-  if(u.newer&&u.state!=='done'){bd.textContent=T('badgeUpd',u.latest);bd.classList.remove('hide')}else bd.classList.add('hide');
-  if((u.busy||u.state==='checking'||u.state==='downloading')&&!updTimer)updTimer=setTimeout(pollUpdate,1000);
-}
-function pollUpdate(){updTimer=0;J('/api/update').then(renderUpdate).catch(function(){if(U&&U.state==='done')return;updTimer=setTimeout(pollUpdate,2000)})}
-function updAction(){
-  if(U&&U.newer&&U.state!=='downloading'){
-    if(!(armed.upd&&Date.now()-armed.upd<8000)){armed.upd=Date.now();var i=$('updInfo');i.className='msg on warn';i.textContent=T('m_arm',T('u_arm',U.latest));return}
-    armed.upd=0;
-    P('/api/update/install').then(function(d){if(!d.ok){var i=$('updInfo');i.className='msg on err';i.textContent=d.error;return}pollUpdate()}).catch(function(){pollUpdate()});
-    return;
-  }
-  P('/api/update/check').then(function(d){if(!d.ok){var i=$('updInfo');i.className='msg on err';i.textContent=d.error;return}pollUpdate()}).catch(function(){pollUpdate()});
-}
 function reboot(){fetch('/api/reboot',{method:'POST'}).catch(function(){});msg('m6','ok',T('m_reboot'))}
 function ota(){
   var f=$('fw').files[0];
@@ -441,7 +403,6 @@ function ota(){
 
 function render(d){
   $('ver').textContent='v'+d.version;
-  renderUpdate(d.update);
   var n=d.net,h='';
   if(n.sta)$('lead').textContent=T('lead_sta',n.ssid,n.ip,n.hostname);
   else if(n.hasWifi)$('lead').textContent=T('lead_down',n.ssid,n.phaseText)+(n.downSec?T('lead_downSince',fmtS(n.downSec)):'');

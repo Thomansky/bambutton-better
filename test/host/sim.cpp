@@ -18,7 +18,6 @@
 #include <unistd.h>
 #include "../../src/Improv.h"
 #include "../../src/Net.h"
-#include "../../src/OnlineUpdate.h"
 
 void setup();
 void loop();
@@ -80,7 +79,6 @@ int xTaskCreate(void (*fn)(void *), const char *name, int, void *, int, TaskHand
 // The parts of the firmware that are not under test.
 Net net;
 ImprovSerial improv;
-OnlineUpdate onlineUpdate;
 void Net::begin(bool) {}
 void Net::loop() {}
 bool Net::startTest(const String &, const String &, uint32_t) { return false; }
@@ -96,12 +94,6 @@ void Net::applyHostname() {}
 void Net::fillStatus(JsonObject) {}
 void ImprovSerial::begin(Stream &) {}
 void ImprovSerial::loop() {}
-void OnlineUpdate::begin() {}
-void OnlineUpdate::loop(bool) {}
-bool OnlineUpdate::startCheck() { return false; }
-bool OnlineUpdate::startInstall() { return false; }
-bool OnlineUpdate::rebootDue() { return false; }
-void OnlineUpdate::fillStatus(JsonObject) {}
 
 // ------------------------------------------------------- simulated Bambuddy
 struct Run {

@@ -25,7 +25,6 @@
 #include "Bambuddy.h"
 #include "Station.h"
 #include "Improv.h"
-#include "OnlineUpdate.h"
 #include "page.h"
 
 WebServer server(80);
@@ -685,8 +684,6 @@ static void handleStatus() {
   doc["heap"] = ESP.getFreeHeap();
   JsonObject n = doc["net"].to<JsonObject>();
   net.fillStatus(n);
-  JsonObject up = doc["update"].to<JsonObject>();
-  onlineUpdate.fillStatus(up);
   settings.lock();
   doc["host"] = settings.host;
   doc["hasKey"] = settings.apiKey.length() > 0;
@@ -1119,43 +1116,6 @@ static void handleTestClear() {
   sendJson(out);
 }
 
-static void handleUpdateState() {
-  JsonDocument doc;
-  JsonObject o = doc.to<JsonObject>();
-  onlineUpdate.fillStatus(o);
-  sendJson(doc);
-}
-
-static void handleUpdateCheck() {
-  if (!net.staConnected()) {
-    sendError(tr("Kein WLAN — ein Online-Update braucht die Heimnetz-Verbindung.",
-                 "No Wi-Fi — an online update needs the home network connection."));
-    return;
-  }
-  if (!onlineUpdate.startCheck()) {
-    sendError(tr("Es läuft bereits eine Prüfung oder ein Update.", "A check or an update is already running."));
-    return;
-  }
-  JsonDocument out;
-  out["ok"] = true;
-  sendJson(out);
-}
-
-static void handleUpdateInstall() {
-  if (Update.isRunning()) {
-    sendError(tr("Es läuft gerade ein Upload über den Browser.", "A browser upload is running right now."));
-    return;
-  }
-  if (!onlineUpdate.startInstall()) {
-    sendError(tr("Keine neuere Version bekannt — bitte zuerst nach Updates suchen.",
-                 "No newer version known — please check for updates first."));
-    return;
-  }
-  JsonDocument out;
-  out["ok"] = true;
-  sendJson(out);
-}
-
 static void handleReboot() {
   JsonDocument out;
   out["ok"] = true;
@@ -1182,10 +1142,6 @@ static void handleOtaUpload() {
   if (up.status == UPLOAD_FILE_START) {
     otaError = "";
     otaOwned = false;
-    if (onlineUpdate.running()) {
-      otaError = tr("Es läuft gerade ein Online-Update.", "An online update is running right now.");
-      return;
-    }
     Serial.printf("OTA start: %s\n", up.filename.c_str());
     otaOwned = Update.begin(UPDATE_SIZE_UNKNOWN);
     if (!otaOwned)
@@ -1239,9 +1195,6 @@ static void setupRoutes() {
   server.on("/api/identify", HTTP_POST, handleIdentify);
   server.on("/api/testclear", HTTP_POST, handleTestClear);
   server.on("/api/reboot", HTTP_POST, handleReboot);
-  server.on("/api/update", HTTP_GET, handleUpdateState);
-  server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
-  server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.onNotFound(handleNotFound);
 }
@@ -1277,7 +1230,6 @@ void setup() {
   setupRoutes();
   server.begin();
   improv.begin(Serial);  // Wi-Fi provisioning over USB from the flash page
-  onlineUpdate.begin();
 
   hbLoop = hbWorker = millis();
   // 12 KB: the 8 KB original was tight once Bambuddy responses got parsed.
@@ -1289,8 +1241,6 @@ void loop() {
   server.handleClient();
   net.loop();
   improv.loop();
-  onlineUpdate.loop(net.staConnected());
-  if (onlineUpdate.rebootDue()) scheduleReboot(2000);  // let the page see "done" first
 
   uint32_t now = millis();
   hbLoop = now;

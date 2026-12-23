@@ -1,0 +1,72 @@
+# Bambutton: build the firmware, test it, publish the flash page to GitLab Pages.
+#
+# Every push to main publishes the site (flash page + firmware/) to Pages.
+# Boards are flashed from that page in Chrome/Edge (Web Serial needs https).
+# The firmware has no online update; it never fetches anything from Pages.
+#
+# Needs: GitLab Pages enabled and a Docker runner.
+
+default:
+  image: python:3.12
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PLATFORMIO_CORE_DIR: "$CI_PROJECT_DIR/.cache/platformio"
+
+cache:
+  key:
+    files: [platformio.ini]
+  paths:
+    - .cache/pip
+    - .cache/platformio
+
+stages: [build, deploy]
+
+build:
+  stage: build
+  script:
+    - pip install platformio==6.1.19
+    # Version check: FW_VERSION and docs/manifest.json must agree, and the
+    # board compares plain dotted numbers only.
+    - VERSION=$(sed -n 's/^#define FW_VERSION "\(.*\)"/\1/p' src/Settings.h)
+    - MANIFEST=$(python3 -c "import json; print(json.load(open('docs/manifest.json'))['version'])")
+    - |
+      if ! echo "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}$'; then
+        echo "FW_VERSION ($VERSION) must be plain dotted numbers (e.g. 2.5.0)"; exit 1
+      fi
+      if [ "$VERSION" != "$MANIFEST" ]; then
+        echo "FW_VERSION ($VERSION) and docs/manifest.json ($MANIFEST) differ"; exit 1
+      fi
+    - pio run -e esp32-c3-super-mini
+    # The real firmware against a simulated Bambuddy: does the LED show what
+    # the printer's status means?
+    - apt-get update -qq && apt-get install -y -qq g++ >/dev/null
+    - sh test/host/run.sh
+    - |
+      BUILD=.pio/build/esp32-c3-super-mini
+      mkdir -p public/firmware
+      cp "$BUILD/firmware.bin" "$BUILD/bootloader.bin" "$BUILD/partitions.bin" public/firmware/
+      cp "$(find "$PLATFORMIO_CORE_DIR/packages/framework-arduinoespressif32" -name boot_app0.bin | head -1)" public/firmware/
+      cp docs/index.html docs/manifest.json public/
+      # version.json: which build the page serves (for people, not the board).
+      SIZE=$(stat -c%s public/firmware/firmware.bin)
+      SHA=$(sha256sum public/firmware/firmware.bin | cut -d' ' -f1)
+      printf '{"version":"%s","size":%s,"sha256":"%s","commit":"%s","built":"%s"}\n' \
+        "$VERSION" "$SIZE" "$SHA" "$CI_COMMIT_SHORT_SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > public/firmware/version.json
+      cat public/firmware/version.json
+      ls -la public public/firmware
+  artifacts:
+    name: bambutton-firmware-$CI_COMMIT_SHORT_SHA
+    paths: [public]
+    expire_in: 90 days
+
+pages:
+  stage: deploy
+  needs: [build]
+  rules:
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - echo "Publishing flash page to $CI_PAGES_URL"
+    - cat public/firmware/version.json
+  artifacts:
+    paths: [public]

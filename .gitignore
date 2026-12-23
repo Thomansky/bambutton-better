@@ -3,3 +3,5 @@
 site/
 *.bin
 !docs/firmware/*.bin
+public/
+.cache/

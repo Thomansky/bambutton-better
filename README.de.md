@@ -30,7 +30,10 @@ Weiterhin dabei: WLAN-Stromsparmodus aus, alle Fehler in der Weboberfläche, ein
 
 **Der einfachste Weg:** die Flash-Seite öffnen —
 
-### 👉 https://thomansky.github.io/bambutton-better/
+### 👉 die GitLab-Pages-Seite dieses Projekts
+
+Die Adresse steht im GitLab-Projekt unter *Deploy → Pages*. Nicht die Original-Seite
+(thomansky.github.io) verwenden: Sie installiert die ursprüngliche Firmware ohne https.
 
 Board per Datenkabel anstecken, „Verbinden & installieren“ klicken, fertig.
 Chrome oder Edge am Desktop nötig (Web Serial); Firefox und Safari können das nicht.
@@ -225,18 +228,8 @@ Bambuddy-Fehler.
 
 ## Firmware-Update
 
-- **Online von GitHub (über die Weboberfläche, ohne Kabel):** *Erweitert → Online-Update von
-  GitHub → Nach Updates suchen*. Gibt es einen neueren Build, wird daraus *Jetzt auf vX
-  aktualisieren*; anklicken und innerhalb von 8 s ein zweites Mal zur Bestätigung klicken,
-  dann installiert das Board den Build und startet neu. Einstellungen
-  bleiben erhalten. Das Board holt den Build, den GitHub Actions von `main` auf GitHub Pages
-  veröffentlicht (`firmware/version.json` und `firmware/firmware.bin`), über HTTPS, prüft
-  Zertifikatskette und Hostnamen gegen die in der Firmware hinterlegten Wurzelzertifikate
-  und aktiviert das Image nur, wenn Größe und SHA-256 zu `version.json` passen — sonst wird
-  es verworfen und die alte Firmware läuft weiter. Einmal am Tag sucht das Board auch von
-  selbst und zeigt oben neben der Version einen Hinweis *Update vX*, installiert aber nie
-  ohne Klick. GitHub Pages puffert bis zu 10 Minuten; ein gerade gepushter Build erscheint
-  deshalb eventuell erst etwas später.
+Diese Firmware hat kein Online-Update: Das Board lädt nie selbst Firmware herunter.
+
 - **Über die Oberfläche:** neue `firmware.bin` hochladen (Erweitert), das Board startet
   neu. Falsche Dateien (bootloader.bin, partitions.bin) werden abgewiesen.
 - **Über den Browser:** erneut über die Flash-Seite installieren. Einstellungen bleiben
@@ -250,9 +243,11 @@ pio run                 # baut .pio/build/esp32-c3-super-mini/firmware.bin
 pio device monitor      # serielle Ausgabe, 115200 Baud
 ```
 
-GitHub Actions baut die Firmware bei jedem Push auf `main`, bei Pull Requests und bei
-Tags (`v*`); die Binärdateien werden an jeden Tag als Release angehängt und die
-Flash-Seite wird von `main` auf GitHub Pages veröffentlicht.
+GitLab CI (`.gitlab-ci.yml`) baut und testet die Firmware bei jedem Push. Auf dem
+Standard-Branch veröffentlicht sie die Flash-Seite mit der Firmware auf GitLab Pages. Jede
+Pipeline hebt die Dateien außerdem als Artefakt zum Herunterladen auf (90 Tage). Der
+Runner braucht Docker; Pages muss über https laufen, weil Browser Web Serial nur dort
+erlauben.
 
 ## Lizenz
 

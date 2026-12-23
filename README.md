@@ -30,7 +30,10 @@ Still included: Wi-Fi power save off, every error visible in the web UI, a singl
 
 **The easiest way:** open the flash page —
 
-### 👉 https://thomansky.github.io/bambutton-better/
+### 👉 this project's GitLab Pages site
+
+The address is under *Deploy → Pages* in the GitLab project. Do not use the upstream page
+(thomansky.github.io): it installs the original firmware without https support.
 
 Plug the board in with a data cable, click "Connect & install", done.
 Needs Chrome or Edge on a desktop (Web Serial); Firefox and Safari cannot do this.
@@ -215,17 +218,8 @@ health line every 30 s (heap, RSSI, setup network, polls) and every Bambuddy err
 
 ## Firmware update
 
-- **Online from GitHub (from the web UI, no cable):** *Advanced → Online update from GitHub →
-  Check for updates*. If a newer build exists, the button turns into *Update to vX now*;
-  click it, then click again within 8 s to confirm, and the board installs it and restarts. Settings are kept. The board fetches
-  the build that GitHub Actions published from `main` to GitHub Pages
-  (`firmware/version.json` and `firmware/firmware.bin`) over HTTPS, checks the certificate
-  chain and host name against the root certificates built into the firmware, and activates
-  the image only if size and SHA-256 match `version.json` — otherwise it is discarded and
-  the old firmware keeps running. The board also checks once a day by itself and shows an
-  *Update vX* hint next to the version at the top, but never installs without a click.
-  GitHub Pages caches for up to 10 minutes, so a build pushed just now may take a moment to
-  show up.
+There is no online update in this firmware: the board never downloads firmware by itself.
+
 - **Via the UI:** upload a new `firmware.bin` (Advanced), the board restarts. Wrong files
   (bootloader.bin, partitions.bin) are rejected.
 - **Via the browser:** install again from the flash page. Settings survive when "Erase"
@@ -239,9 +233,10 @@ pio run                 # builds .pio/build/esp32-c3-super-mini/firmware.bin
 pio device monitor      # serial output, 115200 baud
 ```
 
-GitHub Actions builds the firmware on every push to `main`, on pull requests and on tags
-(`v*`); binaries are attached to every tag as a release and the flash page is published
-from `main` to GitHub Pages.
+GitLab CI (`.gitlab-ci.yml`) builds and tests the firmware on every push. On the default
+branch it publishes the flash page with the firmware to GitLab Pages. Every pipeline also
+keeps the files as a downloadable artifact (90 days). The runner needs Docker; Pages must
+be served over https, because browsers allow Web Serial only there.
 
 ## License
 
