@@ -202,8 +202,16 @@ health line every 30 s (heap, RSSI, setup network, polls) and every Bambuddy err
 - *HTTP 400 on test*: not an error — the printer is not waiting for a plate clear.
 - *HTTP 429*: Bambuddy limits requests (100/min); the board automatically switches to a
   longer interval for two minutes. Raise the interval in step 2.
-- *No connection / timeout*: address as `IP:port` (e.g. `192.168.1.50:8000`), no
-  `https`, check the firewall of the Bambuddy host.
+- *No connection / timeout*: address as `IP:port` (e.g. `192.168.1.50:8000`) or
+  `https://bambuddy.example.com`, check the firewall of the Bambuddy host.
+- *TLS connection …*: `https://` works with TLS 1.3 and 1.2 (wolfSSL). The address must
+  be a domain name, and the server needs a certificate from a public CA (Mozilla list,
+  e.g. Let's Encrypt) that matches that name. Self-signed certificates, bare IP addresses
+  and `.local` names do not work over https; use `http://IP:port` for those. The message
+  names the cause: name not resolvable (DNS), no TCP connection, certificate not from a
+  public CA, name mismatch, no common TLS version. Certificate dates are not checked
+  because the board has no clock. Each https request takes about 5 s (new TLS handshake
+  every time); plain http is unaffected.
 
 ## Firmware update
 
@@ -237,4 +245,5 @@ from `main` to GitHub Pages.
 
 ## License
 
-MIT
+GPL-2.0-or-later (see `LICENSE`). The firmware links wolfSSL, which is licensed under
+GPL-2.0; earlier versions of Bambutton (up to v2.4.0) were MIT.

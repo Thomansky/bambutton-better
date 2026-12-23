@@ -110,13 +110,23 @@ void Settings::save() {
   prefs.end();
 }
 
+bool Settings::isHttps(const String &host) {
+  String h = host;
+  h.trim();
+  h.toLowerCase();
+  return h.startsWith("https://");
+}
+
 String Settings::baseUrlFor(const String &host) {
   String h = host;
   h.trim();
-  if (h.startsWith("http://")) h = h.substring(7);
-  else if (h.startsWith("https://")) h = h.substring(8);
+  bool https = isHttps(h);
+  String lower = h;
+  lower.toLowerCase();
+  if (lower.startsWith("http://")) h = h.substring(7);
+  else if (lower.startsWith("https://")) h = h.substring(8);
   while (h.endsWith("/")) h.remove(h.length() - 1);
   if (h.endsWith("/api/v1")) h = h.substring(0, h.length() - 7);
   while (h.endsWith("/")) h.remove(h.length() - 1);
-  return "http://" + h + "/api/v1";
+  return String(https ? "https://" : "http://") + h + "/api/v1";
 }

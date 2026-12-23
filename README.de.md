@@ -211,7 +211,17 @@ Bambuddy-Fehler.
 - *HTTP 429*: Bambuddy begrenzt Abfragen (100/min); das Board schaltet automatisch für
   zwei Minuten auf ein längeres Intervall. Intervall in Schritt 2 erhöhen.
 - *Keine Verbindung / Zeitüberschreitung*: Adresse als `IP:Port` (z. B.
-  `192.168.1.50:8000`), kein `https`, Firewall des Bambuddy-Rechners prüfen.
+  `192.168.1.50:8000`) oder `https://bambuddy.example.com`, Firewall des
+  Bambuddy-Rechners prüfen.
+- *TLS-Verbindung …*: `https://` funktioniert mit TLS 1.3 und 1.2 (wolfSSL). Die Adresse
+  muss ein Domainname sein, und der Server braucht ein Zertifikat einer öffentlichen CA
+  (Mozilla-Liste, z. B. Let's Encrypt), das zu diesem Namen passt. Selbstsignierte
+  Zertifikate, reine IP-Adressen und `.local`-Namen gehen über https nicht; dafür
+  `http://IP:Port` verwenden. Die Meldung nennt die Ursache: Name nicht auflösbar (DNS),
+  keine TCP-Verbindung, Zertifikat nicht von einer öffentlichen CA, Name passt nicht,
+  keine gemeinsame TLS-Version. Das Ablaufdatum wird nicht geprüft, weil das Board keine
+  Uhr hat. Jede https-Anfrage dauert etwa 5 s (jedes Mal ein neuer TLS-Aufbau); http ist
+  davon nicht betroffen.
 
 ## Firmware-Update
 
@@ -246,4 +256,5 @@ Flash-Seite wird von `main` auf GitHub Pages veröffentlicht.
 
 ## Lizenz
 
-MIT
+GPL-2.0-or-later (siehe `LICENSE`). Die Firmware bindet wolfSSL ein, das unter GPL-2.0
+steht; frühere Versionen von Bambutton (bis v2.4.0) standen unter MIT.

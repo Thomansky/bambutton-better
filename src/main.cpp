@@ -933,11 +933,6 @@ static void handlePrinters() {
     sendError(tr("Bitte Bambuddy-Adresse und API-Key eintragen", "Please enter the Bambuddy address and API key"));
     return;
   }
-  if (h.startsWith("https://")) {
-    sendError(tr("https wird nicht unterstützt — bitte die Adresse als IP:Port (http) angeben",
-                 "https is not supported — please enter the address as IP:port (http)"));
-    return;
-  }
   if (!net.staConnected()) {
     sendError(tr("Kein WLAN — Bambuddy kann erst nach der WLAN-Verbindung erreicht werden",
                  "No Wi-Fi — Bambuddy can only be reached once the Wi-Fi connection is up"));
@@ -1011,11 +1006,6 @@ static void handleSave() {
   }
   String h = in["host"] | "";
   h.trim();
-  if (h.startsWith("https://")) {
-    sendError(tr("https wird nicht unterstützt — bitte die Adresse als IP:Port (http) angeben",
-                 "https is not supported — please enter the address as IP:port (http)"));
-    return;
-  }
   String k = in["key"] | "";
   String keyErr;
   if (!cleanKey(k, keyErr)) {
