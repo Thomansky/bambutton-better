@@ -22,7 +22,7 @@
 //                                                a calibration Bambuddy has planned
 //   awaiting    400 ms blink                     plate waits, and releasing it lets
 //                                                the next print start
-//   preparing   1 s ramp dark -> bright, repeats a job is starting (heating, levelling)
+//   preparing   1 s ramp dark -> bright, repeats a job is starting (stage not 0: heating, levelling …)
 //   printing    steady on                        a job runs
 //   paused      750 ms blink                     a job is paused
 //   idle        chamber light / on / off / dark  (configurable)

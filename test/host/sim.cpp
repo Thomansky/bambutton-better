@@ -111,6 +111,8 @@ struct Printer {
   int queue = 0;           // prints waiting
   bool bareNames = false;  // A1 / P1: calibration job without the /usr/ path
   bool taken = false;      // a start is on its way
+  int stage = 0;           // stg_cur: 0 = printing, anything else = preparing / calibrating / cleaning …
+  std::string stageName = "Printing";
 };
 static std::map<int, Printer> bb;
 static std::map<std::string, uint32_t> mark;  // when things happened
@@ -238,8 +240,8 @@ int simHttp(bool post, const std::string &path, std::string &body, uint32_t time
         d["state"] = p.state;
         d["gcode_file"] = p.file;
         d["subtask_name"] = p.sub;
-        d["stg_cur"] = 0;
-        d["stg_cur_name"] = "Printing";
+        d["stg_cur"] = p.stage;
+        d["stg_cur_name"] = p.stageName;
         d["chamber_light"] = p.light;
         d["awaiting_plate_clear"] = p.gate;
         d["temperatures"]["bed"] = p.bed;
@@ -734,6 +736,51 @@ static std::vector<Scenario> scenarios() {
       check(st > 0, "the print started");
       led(0, st + 3 * S, st + 50 * S, "ramp", "print is preparing");
       led(0, st + 65 * S, st + 150 * S, "on", "print runs");
+    }});
+
+  // Bambu printers report RUNNING for the whole job; only stg_cur tells the
+  // start-up (homing, levelling, flow calibration, cleaning) from printing.
+  // Seen on a real print: RUNNING with stages 'Homing toolhead', 'Changing
+  // filament', 'Calibrating dynamic flow', 'Vibration compensation',
+  // 'Cleaning nozzle tip', 'Auto bed leveling', then printing.
+  all.push_back({"status-led-stages", 16 * MIN,
+    [] {
+      simPrefs["idleled"] = "3";
+      Printer &p = printer(6);
+      printer(5).light = false;
+      at(1 * MIN, [&p] { p.state = "RUNNING"; p.stage = 13; p.stageName = "Homing toolhead"; stamp("homing"); });
+      at(2 * MIN, [&p] { p.stage = 4; p.stageName = "Changing filament"; });
+      at(3 * MIN, [&p] { p.stage = 1; p.stageName = "Auto bed leveling"; });
+      at(4 * MIN, [&p] { p.stage = 0; p.stageName = "Printing"; stamp("printing"); });
+      // a filament change in a running multi-colour print is not a new start
+      at(6 * MIN, [&p] { p.stage = 4; p.stageName = "Changing filament"; stamp("swap"); });
+      at(7 * MIN, [&p] { p.stage = 0; p.stageName = "Printing"; });
+      at(8 * MIN, [&p] { p.state = "PAUSE"; p.stage = 16; p.stageName = "Paused (user)"; stamp("pause"); });
+      at(9 * MIN, [&p] { p.state = "RUNNING"; p.stage = 0; p.stageName = "Printing"; });
+      at(10 * MIN, [&p] { p.state = "FINISH"; p.stage = 255; p.stageName = ""; stamp("finish"); p.gate = true; });
+      at(11 * MIN, [&p] { p.gate = false; p.state = "IDLE"; });
+      // the next job starts over with the ramp
+      at(12 * MIN, [&p] { p.state = "RUNNING"; p.stage = 13; p.stageName = "Homing toolhead"; stamp("homing2"); });
+      at(13 * MIN, [&p] { p.stage = 0; p.stageName = "Printing"; });
+      // a printer that reports no stage at all counts as printing
+      at(14 * MIN, [&p] { p.state = "IDLE"; });
+      at(14 * MIN + 30 * S, [&p] { p.state = "RUNNING"; p.stage = 255; p.stageName = ""; });
+    },
+    [] {
+      led(0, 20 * S, 55 * S, "off", "idle: dark");
+      led(0, 1 * MIN + 10 * S, 2 * MIN - 1, "ramp", "RUNNING, homing: ramp");
+      led(0, 2 * MIN + 10 * S, 3 * MIN - 1, "ramp", "RUNNING, changing filament at the start: ramp");
+      led(0, 3 * MIN + 10 * S, 4 * MIN - 1, "ramp", "RUNNING, bed levelling: ramp");
+      led(0, 4 * MIN + 10 * S, 6 * MIN - 1, "on", "stage 0: printing, steady");
+      led(0, 6 * MIN + 10 * S, 7 * MIN - 1, "on", "filament change during the print: still steady");
+      led(0, 7 * MIN + 10 * S, 8 * MIN - 1, "on", "printing again");
+      led(0, 8 * MIN + 10 * S, 9 * MIN - 1, "slow", "PAUSE (stage 16): slow blink, not the ramp");
+      led(0, 9 * MIN + 10 * S, 10 * MIN - 1, "on", "resumed: steady");
+      led(0, 11 * MIN + 10 * S, 12 * MIN - 1, "off", "idle again: dark");
+      led(0, 12 * MIN + 10 * S, 13 * MIN - 1, "ramp", "next job starts over with the ramp");
+      led(0, 13 * MIN + 10 * S, 14 * MIN - 1, "on", "next job prints");
+      led(0, 14 * MIN + 40 * S, 16 * MIN - 1, "on", "no stage reported: printing");
+      never(0, 4 * MIN + 10 * S, 6 * MIN, "ramp", "never back to the ramp once printing");
     }});
 
   // The other idle settings are untouched by all this.

@@ -92,7 +92,7 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
   <label data-t="lBtnB">Knopf B</label>
   <div class="row"><select id="p1"><option value="0" data-t="optNoPrinter">— kein Drucker —</option></select><button class="sec icon" onclick="ident(1)">&#128294;</button></div>
   <label data-t="lIdle">LED im Ruhezustand</label>
-  <select id="idleLed"><option value="0" data-t="optIdle0">folgt dem Kammerlicht</option><option value="1" data-t="optIdle1">immer an</option><option value="2" data-t="optIdle2">immer aus</option><option value="3" data-t="optIdle3">folgt dem Druckerstatus</option></select><small data-t="hintIdle">„Folgt dem Druckerstatus“: dunkel im Leerlauf. Während eines Jobs leuchtet die LED: Hochfahren = Druck startet (Aufheizen, Kalibrieren), dauerhaft an = Druck läuft, langsames Blinken = pausiert.</small>
+  <select id="idleLed"><option value="0" data-t="optIdle0">folgt dem Kammerlicht</option><option value="1" data-t="optIdle1">immer an</option><option value="2" data-t="optIdle2">immer aus</option><option value="3" data-t="optIdle3">folgt dem Druckerstatus</option></select><small data-t="hintIdle">„Folgt dem Druckerstatus“: dunkel im Leerlauf. Während eines Jobs leuchtet die LED: Hochfahren = der Drucker bereitet vor (Aufheizen, Kalibrieren, Düse reinigen), dauerhaft an = Druck läuft, langsames Blinken = pausiert.</small>
   <label data-t="lCali">Kalibrierungen anzeigen</label>
   <select id="caliMode"><option value="1" data-t="optCali1">an</option><option value="0" data-t="optCali0">aus</option></select>
   <small data-t="hintCali">Zeigt Kalibrierungen, die Bambuddy laut Wartungsplan selbst startet: 3× schnell + 1× kurz blinken = der nächste Knopfdruck gibt eine Kalibrierung frei; langsames Auf- und Abfaden = sie läuft oder startet gleich von selbst. Gleichmäßiges Blinken = der nächste Knopfdruck gibt den nächsten Druck frei.</small>
@@ -144,15 +144,15 @@ pKey:'API-Key (Rechte: Status lesen, Drucker steuern)',pKeySet:'gespeichert: %1�
 bLoad:'Testen, speichern & Drucker laden',chkApi:'Bambuddy-Abfrage aktiv',lPoll:'Abfrageintervall',
 hintApi:'Zum Eingrenzen von Störungen abschaltbar: Das Board bleibt im WLAN erreichbar, fragt aber keine Druckerdaten ab.',
 s3:'3 · Knöpfe zuordnen',lBtnA:'Knopf A',lBtnB:'Knopf B',optNoPrinter:'— kein Drucker —',lIdle:'LED im Ruhezustand',
-optIdle0:'folgt dem Kammerlicht',optIdle1:'immer an',optIdle2:'immer aus',optIdle3:'folgt dem Druckerstatus',hintIdle:'„Folgt dem Druckerstatus“: dunkel im Leerlauf. Während eines Jobs leuchtet die LED: Hochfahren = Druck startet (Aufheizen, Kalibrieren), dauerhaft an = Druck läuft, langsames Blinken = pausiert.',bSave:'Speichern',
+optIdle0:'folgt dem Kammerlicht',optIdle1:'immer an',optIdle2:'immer aus',optIdle3:'folgt dem Druckerstatus',hintIdle:'„Folgt dem Druckerstatus“: dunkel im Leerlauf. Während eines Jobs leuchtet die LED: Hochfahren = der Drucker bereitet vor (Aufheizen, Kalibrieren, Düse reinigen), dauerhaft an = Druck läuft, langsames Blinken = pausiert.',bSave:'Speichern',
 lCali:'Kalibrierungen anzeigen',optCali1:'an',optCali0:'aus',
 hintCali:'Zeigt Kalibrierungen, die Bambuddy laut Wartungsplan selbst startet: 3× schnell + 1× kurz blinken = der nächste Knopfdruck gibt eine Kalibrierung frei; langsames Auf- und Abfaden = sie läuft oder startet gleich von selbst. Gleichmäßiges Blinken = der nächste Knopfdruck gibt den nächsten Druck frei.',
 st_stage:'%1',st_job:'Job: %1',
-st_prints:'druckt',st_paused:'pausiert',st_awaitPrint:'Platte räumen – danach startet der nächste Druck',st_awaitCali:'Platte räumen – danach startet: %1',st_awaitVision:'Vision-Encoder-Platte einlegen, dann drücken – danach startet: %1',
+st_prints:'druckt',st_starts:'startet',st_paused:'pausiert',st_awaitPrint:'Platte räumen – danach startet der nächste Druck',st_awaitCali:'Platte räumen – danach startet: %1',st_awaitVision:'Vision-Encoder-Platte einlegen, dann drücken – danach startet: %1',
 st_caliRun:'%1 läuft',st_caliSoon:'%1 startet gleich von selbst',st_caliAny:'Kalibrierung',st_caliPlanned:'Danach geplant: %1',
 ca_calibration:'Druckerkalibrierung',ca_motion_precision:'Vision-Encoder-Kalibrierung',
 cr_bed_too_warm:'wartet, bis das Druckbett unter %2 °C ist (jetzt %1 °C)',cr_bed_temp_unknown:'wartet auf die Betttemperatur',cr_fans_stopping:'Lüfter werden ausgeschaltet',cr_already_drying:'wartet auf das Ende der Filamenttrocknung',
-led:'LED: %1',led0:'aus',led1:'alle 2 s ein kurzer Blitz',led2:'langsames Auf- und Abfaden',led3:'3× schnell + 1× kurz',led4:'gleichmäßiges Blinken',led5l:'folgt dem Kammerlicht (%1)',led5on:'an',led5off:'aus',led5s:'dunkel im Leerlauf (folgt dem Druckerstatus)',led6:'Hochfahren: Druck startet',led7:'dauerhaft an: Druck läuft',led8:'langsames Blinken: pausiert',
+led:'LED: %1',led0:'aus',led1:'alle 2 s ein kurzer Blitz',led2:'langsames Auf- und Abfaden',led3:'3× schnell + 1× kurz',led4:'gleichmäßiges Blinken',led5l:'folgt dem Kammerlicht (%1)',led5on:'an',led5off:'aus',led5s:'dunkel im Leerlauf (folgt dem Druckerstatus)',led6:'Hochfahren: Drucker bereitet vor',led7:'dauerhaft an: Druck läuft',led8:'langsames Blinken: pausiert',
 r_cali:'Kalibrierplan',cp_2:'Dieses Bambuddy startet keine Kalibrierungen selbst – beim Freigeben gibt es nur das gleichmäßige Blinken.',cp_3:'nicht lesbar – dem Besitzer des API-Keys fehlt in Bambuddy das Recht, Wartung zu lesen.',cp_4:'gerade nicht lesbar: %1',
 hintIdent:'Die Taschenlampe lässt den passenden Knopf kurz blinken. Speichern übernimmt auch Adresse, Key und Intervall aus Schritt 2.',
 s4:'4 · Status & Diagnose',bTestA:'Knopf A jetzt testen (Platte freigeben)',bTestB:'Knopf B jetzt testen (Platte freigeben)',
@@ -196,15 +196,15 @@ pKey:'API key (permissions: Read Status, Control Printer)',pKeySet:'stored: %1�
 bLoad:'Test, save & load printers',chkApi:'Bambuddy polling active',lPoll:'Poll interval',
 hintApi:'Can be switched off to isolate problems: the board stays reachable on Wi-Fi but does not poll printer data.',
 s3:'3 · Assign buttons',lBtnA:'Button A',lBtnB:'Button B',optNoPrinter:'— no printer —',lIdle:'LED when idle',
-optIdle0:'follows the chamber light',optIdle1:'always on',optIdle2:'always off',optIdle3:'follows printer status',hintIdle:'“Follows printer status”: dark when idle. While a job is on the printer the LED shows it: ramping up = print is starting (heating, levelling), steady on = printing, slow blink = paused.',bSave:'Save',
+optIdle0:'follows the chamber light',optIdle1:'always on',optIdle2:'always off',optIdle3:'follows printer status',hintIdle:'“Follows printer status”: dark when idle. While a job is on the printer the LED shows it: ramping up = the printer is preparing (heating, levelling, cleaning the nozzle), steady on = printing, slow blink = paused.',bSave:'Save',
 lCali:'Show calibrations',optCali1:'on',optCali0:'off',
 hintCali:'Shows calibrations Bambuddy starts by itself from its maintenance plan: 3× quick + 1× short = the next press releases a calibration; slow fade up and down = it runs, or starts by itself in a moment. Even blinking = the next press releases the next print.',
 st_stage:'%1',st_job:'job: %1',
-st_prints:'printing',st_paused:'paused',st_awaitPrint:'clear plate – then the next print starts',st_awaitCali:'clear plate – then starts: %1',st_awaitVision:'put in the vision encoder plate, then press – then starts: %1',
+st_prints:'printing',st_starts:'starting',st_paused:'paused',st_awaitPrint:'clear plate – then the next print starts',st_awaitCali:'clear plate – then starts: %1',st_awaitVision:'put in the vision encoder plate, then press – then starts: %1',
 st_caliRun:'%1 running',st_caliSoon:'%1 starts by itself in a moment',st_caliAny:'Calibration',st_caliPlanned:'planned next: %1',
 ca_calibration:'Printer calibration',ca_motion_precision:'Vision encoder calibration',
 cr_bed_too_warm:'waiting for the bed to fall below %2 °C (now %1 °C)',cr_bed_temp_unknown:'waiting for the bed temperature',cr_fans_stopping:'switching the fans off',cr_already_drying:'waiting for the filament drying to end',
-led:'LED: %1',led0:'off',led1:'a short blip every 2 s',led2:'slow fade up and down',led3:'3× quick + 1× short',led4:'even blinking',led5l:'follows the chamber light (%1)',led5on:'on',led5off:'off',led5s:'dark when idle (follows printer status)',led6:'ramping up: print is starting',led7:'steady on: printing',led8:'slow blink: paused',
+led:'LED: %1',led0:'off',led1:'a short blip every 2 s',led2:'slow fade up and down',led3:'3× quick + 1× short',led4:'even blinking',led5l:'follows the chamber light (%1)',led5on:'on',led5off:'off',led5s:'dark when idle (follows printer status)',led6:'ramping up: printer is preparing',led7:'steady on: printing',led8:'slow blink: paused',
 r_cali:'Calibration plan',cp_2:'This Bambuddy does not start calibrations by itself – releasing the plate only shows the even blinking.',cp_3:'not readable – the owner of the API key lacks the right to read maintenance in Bambuddy.',cp_4:'not readable right now: %1',
 hintIdent:'The flashlight makes the matching button blink briefly. Saving also stores address, key and interval from step 2.',
 s4:'4 · Status & diagnostics',bTestA:'Test button A now (clear plate)',bTestB:'Test button B now (clear plate)',
@@ -442,7 +442,7 @@ function render(d){
       else if(s.led==2)t+='<br>'+dot('y')+'<b>'+T(s.working||!c.pending?'st_caliRun':'st_caliSoon',cn)+'</b>'+(!s.working&&why?' – '+esc(why):'');
       else if(s.led==3)t+='<br>'+dot('y')+'<b>'+T(c.action=='motion_precision'?'st_awaitVision':'st_awaitCali',cn)+'</b>';
       else if(s.led==4)t+='<br>'+dot('y')+'<b>'+T('st_awaitPrint')+'</b>';
-      else if((s.led==5||s.led>=6)&&s.online)t+=' · '+(s.working?T(s.state=='PAUSE'?'st_paused':'st_prints'):T('st_ready'));
+      else if((s.led==5||s.led>=6)&&s.online)t+=' · '+(s.working?T(s.state=='PAUSE'?'st_paused':(s.led==6?'st_starts':'st_prints')):T('st_ready'));
       if(s.led!=1&&d.apiEnabled!==false){
         if(s.stage)t+='<br>'+T('st_stage',esc(s.stage));
         if(s.job)t+='<br><small style="display:inline;margin:0">'+T('st_job',esc(s.job))+'</small>';

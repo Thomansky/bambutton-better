@@ -174,7 +174,10 @@ struct View {
   bool lost = false;       // … but not to the last few polls
   bool connected = false;
   bool working = false;
-  uint8_t phase = PHASE_NONE;  // PREPARE/SLICING, running or paused (JobPhase)
+  uint8_t phase = PHASE_NONE;  // preparing, running or paused (JobPhase)
+  bool printed = false;    // the stage has been "printing" (0) in this job, see phaseOf()
+  String lastState;        // for the log: what Bambuddy reported last
+  int lastStage = -2;
   uint32_t turnedAt = 0;   // when "working" last changed
   bool gate = false;       // Bambuddy waits for "plate cleared"
   bool caliJob = false;    // the job is a calibration of the printer's own
@@ -382,7 +385,13 @@ static void pollStation(int i) {
     v.lost = false;
     v.connected = ps.connected;
     v.working = working;
-    v.phase = working ? phaseOf(ps.state.c_str()) : (uint8_t)PHASE_NONE;
+    v.phase = phaseOf(working ? ps.state.c_str() : "", ps.stgCur, v.printed);
+    if (ps.state != v.lastState || ps.stgCur != v.lastStage) {
+      Serial.printf("[bambuddy] Knopf %s: Status %s, Stufe %d (%s)\n", stationName(i), ps.state.c_str(), ps.stgCur,
+                    ps.stgName.c_str());
+      v.lastState = ps.state;
+      v.lastStage = ps.stgCur;
+    }
     v.gate = ps.awaitingPlateClear;
     v.caliJob = working && isCalibrationJob(ps.gcodeFile.c_str(), ps.subtaskName.c_str());
     st.chamberLight = ps.connected && ps.chamberLight;

@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 #define STATION_COUNT 2
-#define FW_VERSION "2.6.0"
+#define FW_VERSION "2.6.1"
 
 struct StationCfg {
   int printerId = 0;  // 0 = no printer assigned

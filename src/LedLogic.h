@@ -53,12 +53,27 @@ inline bool stateIsWorking(const char *s) {
                !strcmp(s, "SLICING") || !strcmp(s, "PAUSE"));
 }
 
-// The phase of a job from the printer's state. Anything that is not a job
-// state (IDLE, FINISH, FAILED, unknown) is PHASE_NONE.
-inline uint8_t phaseOf(const char *s) {
-  if (!stateIsWorking(s)) return PHASE_NONE;
-  if (!strcmp(s, "PREPARE") || !strcmp(s, "SLICING")) return PHASE_PREPARING;
+// The phase of a job from the printer's state and its stage (Bambu's stg_cur).
+// Anything that is not a job state (IDLE, FINISH, FAILED, unknown) is PHASE_NONE.
+//
+// Bambu printers report RUNNING for the whole job, including the start-up:
+// heating, homing, levelling, flow calibration, nozzle cleaning. The stage
+// tells them apart: 0 = printing, any other number = something else is going
+// on. So a RUNNING job with a stage above 0 is still preparing.
+//
+// `printed` remembers that the stage has been 0 in this job. From then on a
+// non-zero stage (a filament change in a multi-colour print, say) no longer
+// counts as "starting". It is cleared when the job ends. -1 and 255 mean "no
+// stage known": the job counts as printing.
+inline uint8_t phaseOf(const char *s, int stage, bool &printed) {
+  if (!stateIsWorking(s)) {
+    printed = false;
+    return PHASE_NONE;
+  }
   if (!strcmp(s, "PAUSE")) return PHASE_PAUSED;
+  if (!strcmp(s, "PREPARE") || !strcmp(s, "SLICING")) return PHASE_PREPARING;
+  if (stage == 0) printed = true;
+  if (!printed && stage > 0 && stage < 255) return PHASE_PREPARING;
   return PHASE_RUNNING;
 }
 
