@@ -22,8 +22,13 @@
 //                                                a calibration Bambuddy has planned
 //   awaiting    400 ms blink                     plate waits, and releasing it lets
 //                                                the next print start
-//   idle        chamber light / on / off         (configurable)
-// Which of the last five applies is decided in LedLogic.h (decideLed).
+//   preparing   1 s ramp dark -> bright, repeats a job is starting (heating, levelling)
+//   printing    steady on                        a job runs
+//   paused      750 ms blink                     a job is paused
+//   idle        chamber light / on / off / dark  (configurable)
+// The last three need the idle setting "follows printer status" (IDLE_STATUS);
+// it also keeps the idle LED dark. Which pattern applies is decided in
+// LedLogic.h (decideLed).
 class Station {
  public:
   void begin(int idx, int ledPin, int buttonPin, int printerId);

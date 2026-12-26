@@ -8,6 +8,8 @@ static const uint16_t FULL = 1023;            // 10-bit PWM
 static const uint32_t PWM_HZ = 5000;          // well above flicker, fine for a plain LED
 static const uint32_t BREATHE_MS = 3000;      // one fade up and down
 static const uint32_t CALI_NEXT_MS = 2400;    // one "3 quick + 1 short" cycle
+static const uint32_t RAMP_MS = 1000;         // one dark-to-bright ramp: a job is starting
+static const uint32_t PAUSE_BLINK_MS = 750;   // paused: even slow blink
 static const uint32_t FB_OK_MS = 880;         // two calm blinks, 220 ms on and off
 static const uint32_t FB_FAIL_MS = 1500;      // flicker
 
@@ -105,6 +107,13 @@ static uint16_t breathe(uint32_t now) {
   return (uint16_t)level;
 }
 
+// Dark to full in one second, then dark again and repeat: "a job is about to
+// start". The sudden drop tells it from the calibration's smooth breathing.
+static uint16_t ramp(uint32_t now) {
+  uint32_t lin = (now % RAMP_MS) * 1000UL / RAMP_MS;  // 0 .. 999
+  return (uint16_t)((lin * lin / 1000UL) * FULL / 1000UL);
+}
+
 // Three quick flashes, a pause, one short flash, a longer pause: unlike the
 // even 400 ms blink of a plain plate release, so "the next press starts a
 // calibration" is told apart at a glance.
@@ -139,10 +148,17 @@ void Station::updateLed(uint32_t now) {
     on = caliNextOn(now);                 // releasing the plate starts a calibration
   } else if (m == LED_AWAIT) {
     on = ((now / 400) % 2) == 0;          // releasing the plate lets the next print start
+  } else if (m == LED_PREPARING) {
+    writeLevel(ramp(now));                // a job is starting (idle setting "follows printer status")
+    return;
+  } else if (m == LED_PRINTING) {
+    on = true;
+  } else if (m == LED_PAUSED) {
+    on = ((now / PAUSE_BLINK_MS) % 2) == 0;
   } else if (idleMode == IDLE_ON) {
     on = true;
-  } else if (idleMode == IDLE_OFF) {
-    on = false;
+  } else if (idleMode == IDLE_OFF || idleMode == IDLE_STATUS) {
+    on = false;                           // "follows printer status": dark while nothing happens
   } else {
     on = chamberLight;                    // follow the chamber light
   }

@@ -74,7 +74,7 @@ void Settings::load() {
   if (httpTimeoutMs < 3000) httpTimeoutMs = 3000;
   if (httpTimeoutMs > 60000) httpTimeoutMs = 60000;
   if (!validTxPower(txPower)) txPower = 34;
-  if (idleLed > IDLE_OFF) idleLed = IDLE_FOLLOW_LIGHT;
+  if (idleLed > IDLE_STATUS) idleLed = IDLE_FOLLOW_LIGHT;
   if (lang > LANG_EN) lang = LANG_DE;
   if (apTimeoutMin > 120) apTimeoutMin = 15;
   if (caliMode > 1) caliMode = 1;  // 2.2's "also auto" (2) means on

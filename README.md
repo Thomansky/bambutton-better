@@ -116,7 +116,10 @@ nothing.
 | Pattern | Meaning |
 |---|---|
 | off | no printer assigned (or idle mode "always off") |
-| follows the chamber light | normal operation (switchable to "always on" / "always off") |
+| follows the chamber light | normal operation (switchable to "always on" / "always off" / "follows printer status", see below) |
+| ramps up from dark to bright (1 s), repeats | *Follows printer status* only: a job is **starting** (PREPARE, SLICING: heating, levelling) |
+| steady on | *Follows printer status* only: the printer is **printing** (RUNNING) |
+| slow even blink (0.75 s) | *Follows printer status* only: the print is **paused** (PAUSE) |
 | even blink (0.4 s) | plate needs clearing — the next press releases the **next print** |
 | 3× quick + 1× short | plate needs clearing — the next press releases a **calibration** |
 | slow fade up and down (3 s) | a **calibration** runs, or starts by itself in a moment; nothing to press |
@@ -125,6 +128,16 @@ nothing.
 | short flicker after a press | rejected or undeliverable (no Wi-Fi, Bambuddy unreachable, printer not waiting) |
 | short flash every 2 s | no link: no Wi-Fi or Bambuddy not answering |
 | fast blink on request from the UI | "identify" — shows which button is meant |
+
+**LED when idle** (step 3 in the web UI) has four choices: *follows the chamber light*
+(default), *always on*, *always off* and *follows printer status*. The last one keeps the LED
+**dark while nothing happens**, whatever the chamber light does, and lights it only for a job
+on the printer: ramping = starting, steady = printing, slow blink = paused. After a job the
+usual plate patterns take over (blink until the plate is released). A job counts from the first
+PREPARE state; a job waiting in Bambuddy's queue does not (no extra Bambuddy request is made).
+The other three choices behave exactly as before. All the patterns above that are not in
+this table (plate release, calibration, no link, press feedback) keep priority over the
+status patterns.
 
 **Print or calibration next?** (*Show calibrations*, step 3 in the web UI, on by default)
 

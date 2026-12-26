@@ -174,6 +174,7 @@ struct View {
   bool lost = false;       // … but not to the last few polls
   bool connected = false;
   bool working = false;
+  uint8_t phase = PHASE_NONE;  // PREPARE/SLICING, running or paused (JobPhase)
   uint32_t turnedAt = 0;   // when "working" last changed
   bool gate = false;       // Bambuddy waits for "plate cleared"
   bool caliJob = false;    // the job is a calibration of the printer's own
@@ -208,10 +209,12 @@ static LedMode applyLed(int i) {
   LedInput in;
   in.assigned = st.active;
   in.showCali = settings.caliMode > 0;
+  in.showPrint = settings.idleLed == IDLE_STATUS;
   if (!pollingOff) {
     in.link = v.valid && !v.lost && v.printerId == st.printerId;
     in.connected = v.connected;
     in.working = v.working;
+    in.phase = v.phase;
     in.gate = v.gate;
     in.caliJob = v.caliJob;
     in.plan.pending = v.cali.pending;
@@ -230,7 +233,8 @@ static LedMode applyLed(int i) {
   LedMode m = decideLed(in);
   if (m != st.mode) {
     static const char *const names[] = {"aus", "keine Verbindung", "Kalibrierung", "Platte -> Kalibrierung",
-                                        "Platte -> Druck", "Ruhe"};
+                                        "Platte -> Druck", "Ruhe",
+                                        "Druck startet", "Druck läuft", "Druck pausiert"};
     Serial.printf("[led] Knopf %s: %s\n", stationName(i), names[m]);
     st.mode = m;
   }
@@ -378,6 +382,7 @@ static void pollStation(int i) {
     v.lost = false;
     v.connected = ps.connected;
     v.working = working;
+    v.phase = working ? phaseOf(ps.state.c_str()) : (uint8_t)PHASE_NONE;
     v.gate = ps.awaitingPlateClear;
     v.caliJob = working && isCalibrationJob(ps.gcodeFile.c_str(), ps.subtaskName.c_str());
     st.chamberLight = ps.connected && ps.chamberLight;
@@ -1033,7 +1038,7 @@ static void handleSave() {
   }
   if (!in["idleLed"].isNull()) {
     int m = in["idleLed"] | 0;
-    settings.idleLed = (m < 0 || m > IDLE_OFF) ? IDLE_FOLLOW_LIGHT : (uint8_t)m;
+    settings.idleLed = (m < 0 || m > IDLE_STATUS) ? IDLE_FOLLOW_LIGHT : (uint8_t)m;
   }
   if (!in["lang"].isNull()) {
     int l = in["lang"] | 0;

@@ -14,7 +14,15 @@ enum LedMode : uint8_t {
   LED_CALI_NEXT,   // plate waits: releasing it starts a calibration
   LED_AWAIT,       // plate waits: releasing it lets the next print start
   LED_IDLE,        // nothing to do: chamber light / on / off
+  // Only with the idle setting "follows printer status" (see decideLed):
+  LED_PREPARING,   // a job is starting: heating, levelling, slicing
+  LED_PRINTING,    // a job runs
+  LED_PAUSED,      // a job is paused
 };
+
+// Where a job stands (Bambuddy's state names: IDLE, PREPARE, SLICING, RUNNING,
+// PAUSE, FINISH, FAILED).
+enum JobPhase : uint8_t { PHASE_NONE = 0, PHASE_PREPARING, PHASE_RUNNING, PHASE_PAUSED };
 
 // The calibration Bambuddy has planned for a printer (its maintenance plan
 // starts them by itself, once the plate is released).
@@ -33,6 +41,8 @@ struct LedInput {
   bool gate = false;        // Bambuddy waits for "plate cleared"
   bool caliJob = false;     // the job is a calibration of the printer's own
   bool showCali = true;     // the calibration display is switched on
+  bool showPrint = false;   // idle setting "follows printer status": show the job's phase
+  uint8_t phase = PHASE_NONE;
   CaliPlan plan;
 };
 
@@ -41,6 +51,15 @@ struct LedInput {
 inline bool stateIsWorking(const char *s) {
   return s && (!strcmp(s, "RUNNING") || !strcmp(s, "PRINTING") || !strcmp(s, "PREPARE") ||
                !strcmp(s, "SLICING") || !strcmp(s, "PAUSE"));
+}
+
+// The phase of a job from the printer's state. Anything that is not a job
+// state (IDLE, FINISH, FAILED, unknown) is PHASE_NONE.
+inline uint8_t phaseOf(const char *s) {
+  if (!stateIsWorking(s)) return PHASE_NONE;
+  if (!strcmp(s, "PREPARE") || !strcmp(s, "SLICING")) return PHASE_PREPARING;
+  if (!strcmp(s, "PAUSE")) return PHASE_PAUSED;
+  return PHASE_RUNNING;
 }
 
 inline LedMode decideLed(const LedInput &in) {
@@ -54,6 +73,11 @@ inline LedMode decideLed(const LedInput &in) {
     // later the name decides, so a run Bambuddy lost track of never makes a
     // print look like a calibration.
     if (in.showCali && (in.caliJob || (in.plan.running && in.plan.fresh))) return LED_CALI_RUN;
+    if (in.showPrint) {
+      if (in.phase == PHASE_PREPARING) return LED_PREPARING;
+      if (in.phase == PHASE_PAUSED) return LED_PAUSED;
+      return LED_PRINTING;
+    }
     return LED_IDLE;
   }
   if (in.gate) return in.showCali && in.plan.pending ? LED_CALI_NEXT : LED_AWAIT;
