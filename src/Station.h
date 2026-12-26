@@ -24,7 +24,7 @@
 //                                                the next print start
 //   preparing   1 s ramp dark -> bright, repeats a job is starting (stage not 0: heating, levelling …)
 //   printing    steady on                        a job runs
-//   paused      750 ms blink                     a job is paused
+//   paused      1.5 s on, 0.5 s off              a job is paused
 //   idle        chamber light / on / off / dark  (configurable)
 // The last three need the idle setting "follows printer status" (IDLE_STATUS);
 // it also keeps the idle LED dark. Which pattern applies is decided in

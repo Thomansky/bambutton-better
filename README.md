@@ -119,7 +119,7 @@ nothing.
 | follows the chamber light | normal operation (switchable to "always on" / "always off" / "follows printer status", see below) |
 | ramps up from dark to bright (1 s), repeats | *Follows printer status* only: the printer is **preparing** (heating, homing, levelling, flow calibration, nozzle cleaning: state PREPARE or SLICING, or RUNNING with a stage other than 0) |
 | steady on | *Follows printer status* only: the printer is **printing** (RUNNING, stage 0) |
-| slow even blink (0.75 s) | *Follows printer status* only: the print is **paused** (PAUSE) |
+| long on, short off (1.5 s on, 0.5 s off) | *Follows printer status* only: the print is **paused** (PAUSE) |
 | even blink (0.4 s) | plate needs clearing — the next press releases the **next print** |
 | 3× quick + 1× short | plate needs clearing — the next press releases a **calibration** |
 | slow fade up and down (3 s) | a **calibration** runs, or starts by itself in a moment; nothing to press |
@@ -132,7 +132,7 @@ nothing.
 **LED when idle** (step 3 in the web UI) has four choices: *follows the chamber light*
 (default), *always on*, *always off* and *follows printer status*. The last one keeps the LED
 **dark while nothing happens**, whatever the chamber light does, and lights it only for a job
-on the printer: ramping = preparing, steady = printing, slow blink = paused. Bambu printers
+on the printer: ramping = preparing, steady = printing, long on / short off = paused. Bambu printers
 report RUNNING for the whole job, so the board uses the stage (`stg_cur`) as well: 0 means
 printing, anything else is start-up work. Once a job has reached stage 0, later stages (a
 filament change in a multi-colour print) no longer restart the ramp. After a job the usual

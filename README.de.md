@@ -122,7 +122,7 @@ Alles dazwischen bewirkt nichts.
 | folgt dem Kammerlicht | Normalbetrieb (umstellbar auf „immer an“ / „immer aus“ / „folgt dem Druckerstatus“, siehe unten) |
 | fährt in 1 s von dunkel auf hell hoch, wiederholt | nur bei *Folgt dem Druckerstatus*: der Drucker **bereitet vor** (Aufheizen, Referenzfahrt, Bettnivellierung, Flusskalibrierung, Düse reinigen: Status PREPARE oder SLICING, oder RUNNING mit einer Stufe ungleich 0) |
 | dauerhaft an | nur bei *Folgt dem Druckerstatus*: der Drucker **druckt** (RUNNING, Stufe 0) |
-| langsames gleichmäßiges Blinken (0,75 s) | nur bei *Folgt dem Druckerstatus*: der Druck ist **pausiert** (PAUSE) |
+| lange an, kurz aus (1,5 s an, 0,5 s aus) | nur bei *Folgt dem Druckerstatus*: der Druck ist **pausiert** (PAUSE) |
 | gleichmäßiges Blinken (0,4 s) | Platte räumen — der nächste Knopfdruck gibt den **nächsten Druck** frei |
 | 3× schnell + 1× kurz | Platte räumen — der nächste Knopfdruck gibt eine **Kalibrierung** frei |
 | langsames Auf- und Abfaden (3 s) | eine **Kalibrierung** läuft oder startet gleich von selbst; nichts zu drücken |
@@ -135,8 +135,8 @@ Alles dazwischen bewirkt nichts.
 **LED im Ruhezustand** (Schritt 3 der Weboberfläche) hat vier Möglichkeiten: *folgt dem
 Kammerlicht* (Standard), *immer an*, *immer aus* und *folgt dem Druckerstatus*. Die letzte
 hält die LED **dunkel, solange nichts passiert**, egal was das Kammerlicht tut, und leuchtet
-nur für einen Job auf dem Drucker: Hochfahren = bereitet vor, dauerhaft = druckt, langsames
-Blinken = pausiert. Bambu-Drucker melden den ganzen Job über RUNNING, deshalb nutzt das Board
+nur für einen Job auf dem Drucker: Hochfahren = bereitet vor, dauerhaft = druckt, lange an / kurz aus
+= pausiert. Bambu-Drucker melden den ganzen Job über RUNNING, deshalb nutzt das Board
 zusätzlich die Stufe (`stg_cur`): 0 heißt Drucken, alles andere ist Start-Arbeit. Hat ein Job
 einmal Stufe 0 erreicht, lösen spätere Stufen (Filamentwechsel bei mehrfarbigen Drucken) das
 Hochfahren nicht erneut aus. Nach einem Job übernehmen die gewohnten Platten-Muster (Blinken,

@@ -317,8 +317,8 @@ static std::string pattern(int ch, uint32_t from, uint32_t to) {
   for (size_t i = 1; i + 1 < seg.size(); i++) {
     uint32_t d = seg[i].second;
     auto is = [d](uint32_t want) { return d + 8 >= want && d <= want + 8; };
-    if (seg[i].first) k[is(750) ? "slow" : is(400) ? "even" : is(120) || is(90) ? "3+1" : is(70) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?on" + std::to_string(d)]++;
-    else k[is(750) ? "slow" : is(400) ? "gap" : is(120) || is(1310) ? "3+1" : is(1930) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?off" + std::to_string(d)]++;
+    if (seg[i].first) k[is(1500) ? "pause" : is(400) ? "even" : is(120) || is(90) ? "3+1" : is(70) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?on" + std::to_string(d)]++;
+    else k[is(500) ? "gap" : is(400) ? "gap" : is(120) || is(1310) ? "3+1" : is(1930) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?off" + std::to_string(d)]++;
   }
   k.erase("gap");
   if (k.size() == 1) return k.begin()->first;
@@ -709,7 +709,7 @@ static std::vector<Scenario> scenarios() {
       led(0, 2 * MIN + 10 * S, 4 * MIN - 1, "ramp", "PREPARE: starting");
       led(0, 4 * MIN + 10 * S, 5 * MIN - 1, "ramp", "SLICING: starting");
       led(0, 5 * MIN + 10 * S, 7 * MIN - 1, "on", "RUNNING: steady on");
-      led(0, 7 * MIN + 10 * S, 8 * MIN - 1, "slow", "PAUSE: slow blink");
+      led(0, 7 * MIN + 10 * S, 8 * MIN - 1, "pause", "PAUSE: 1.5 s on, 0.5 s off");
       led(0, 8 * MIN + 10 * S, 10 * MIN - 1, "on", "RUNNING again: steady on");
       led(0, 10 * MIN + 10 * S, 11 * MIN - 1, "even", "FINISH, plate waits: plate blink wins");
       led(0, 11 * MIN + 10 * S, 12 * MIN - 1, "off", "IDLE: dark although the chamber light is on");
@@ -774,7 +774,7 @@ static std::vector<Scenario> scenarios() {
       led(0, 4 * MIN + 10 * S, 6 * MIN - 1, "on", "stage 0: printing, steady");
       led(0, 6 * MIN + 10 * S, 7 * MIN - 1, "on", "filament change during the print: still steady");
       led(0, 7 * MIN + 10 * S, 8 * MIN - 1, "on", "printing again");
-      led(0, 8 * MIN + 10 * S, 9 * MIN - 1, "slow", "PAUSE (stage 16): slow blink, not the ramp");
+      led(0, 8 * MIN + 10 * S, 9 * MIN - 1, "pause", "PAUSE (stage 16): not the ramp");
       led(0, 9 * MIN + 10 * S, 10 * MIN - 1, "on", "resumed: steady");
       led(0, 11 * MIN + 10 * S, 12 * MIN - 1, "off", "idle again: dark");
       led(0, 12 * MIN + 10 * S, 13 * MIN - 1, "ramp", "next job starts over with the ramp");

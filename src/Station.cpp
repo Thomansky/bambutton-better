@@ -9,7 +9,8 @@ static const uint32_t PWM_HZ = 5000;          // well above flicker, fine for a 
 static const uint32_t BREATHE_MS = 3000;      // one fade up and down
 static const uint32_t CALI_NEXT_MS = 2400;    // one "3 quick + 1 short" cycle
 static const uint32_t RAMP_MS = 1000;         // one dark-to-bright ramp: a job is starting
-static const uint32_t PAUSE_BLINK_MS = 750;   // paused: even slow blink
+static const uint32_t PAUSE_CYCLE_MS = 2000;  // paused: 1.5 s on, 0.5 s off (the plate blink is 0.4 s / 0.4 s)
+static const uint32_t PAUSE_ON_MS = 1500;
 static const uint32_t FB_OK_MS = 880;         // two calm blinks, 220 ms on and off
 static const uint32_t FB_FAIL_MS = 1500;      // flicker
 
@@ -154,7 +155,7 @@ void Station::updateLed(uint32_t now) {
   } else if (m == LED_PRINTING) {
     on = true;
   } else if (m == LED_PAUSED) {
-    on = ((now / PAUSE_BLINK_MS) % 2) == 0;
+    on = (now % PAUSE_CYCLE_MS) < PAUSE_ON_MS;
   } else if (idleMode == IDLE_ON) {
     on = true;
   } else if (idleMode == IDLE_OFF || idleMode == IDLE_STATUS) {
