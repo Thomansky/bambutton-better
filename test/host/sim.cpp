@@ -18,7 +18,6 @@
 #include <unistd.h>
 #include "../../src/Improv.h"
 #include "../../src/Net.h"
-#include "../../src/OnlineUpdate.h"
 
 void setup();
 void loop();
@@ -80,7 +79,6 @@ int xTaskCreate(void (*fn)(void *), const char *name, int, void *, int, TaskHand
 // The parts of the firmware that are not under test.
 Net net;
 ImprovSerial improv;
-OnlineUpdate onlineUpdate;
 void Net::begin(bool) {}
 void Net::loop() {}
 bool Net::startTest(const String &, const String &, uint32_t) { return false; }
@@ -96,12 +94,6 @@ void Net::applyHostname() {}
 void Net::fillStatus(JsonObject) {}
 void ImprovSerial::begin(Stream &) {}
 void ImprovSerial::loop() {}
-void OnlineUpdate::begin() {}
-void OnlineUpdate::loop(bool) {}
-bool OnlineUpdate::startCheck() { return false; }
-bool OnlineUpdate::startInstall() { return false; }
-bool OnlineUpdate::rebootDue() { return false; }
-void OnlineUpdate::fillStatus(JsonObject) {}
 
 // ------------------------------------------------------- simulated Bambuddy
 struct Run {
@@ -119,6 +111,8 @@ struct Printer {
   int queue = 0;           // prints waiting
   bool bareNames = false;  // A1 / P1: calibration job without the /usr/ path
   bool taken = false;      // a start is on its way
+  int stage = 0;           // stg_cur: 0 = printing, anything else = preparing / calibrating / cleaning …
+  std::string stageName = "Printing";
 };
 static std::map<int, Printer> bb;
 static std::map<std::string, uint32_t> mark;  // when things happened
@@ -246,8 +240,8 @@ int simHttp(bool post, const std::string &path, std::string &body, uint32_t time
         d["state"] = p.state;
         d["gcode_file"] = p.file;
         d["subtask_name"] = p.sub;
-        d["stg_cur"] = 0;
-        d["stg_cur_name"] = "Printing";
+        d["stg_cur"] = p.stage;
+        d["stg_cur_name"] = p.stageName;
         d["chamber_light"] = p.light;
         d["awaiting_plate_clear"] = p.gate;
         d["temperatures"]["bed"] = p.bed;
@@ -309,14 +303,22 @@ static std::string pattern(int ch, uint32_t from, uint32_t to) {
     seg.back().second++;
   }
   if (seg.empty()) return "nothing";
-  if (greys > 200) return greys > (int)(to - from) * 8 / 10 ? "fade" : "part fade";
+  if (greys > 200) {
+    // A drop from bright to dark within a few ms: the "starting" ramp.
+    // The calibration fade is smooth and never jumps.
+    int jumps = 0;
+    for (uint32_t t = from + 1; t < to && t < wave[ch].size(); t++)
+      if (wave[ch][t - 1] > 800 && wave[ch][t] < 100) jumps++;
+    if (jumps >= 2) return "ramp";
+    return greys > (int)(to - from) * 8 / 10 ? "fade" : "part fade";
+  }
   if (seg.size() == 1) return seg[0].first ? "on" : "off";
   std::map<std::string, int> k;
   for (size_t i = 1; i + 1 < seg.size(); i++) {
     uint32_t d = seg[i].second;
     auto is = [d](uint32_t want) { return d + 8 >= want && d <= want + 8; };
-    if (seg[i].first) k[is(400) ? "even" : is(120) || is(90) ? "3+1" : is(70) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?on" + std::to_string(d)]++;
-    else k[is(400) ? "gap" : is(120) || is(1310) ? "3+1" : is(1930) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?off" + std::to_string(d)]++;
+    if (seg[i].first) k[is(1500) ? "pause" : is(400) ? "even" : is(120) || is(90) ? "3+1" : is(70) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?on" + std::to_string(d)]++;
+    else k[is(500) ? "gap" : is(400) ? "gap" : is(120) || is(1310) ? "3+1" : is(1930) ? "blip" : is(220) ? "accepted" : is(45) ? "flicker" : is(80) ? "busy" : "?off" + std::to_string(d)]++;
   }
   k.erase("gap");
   if (k.size() == 1) return k.begin()->first;
@@ -338,7 +340,11 @@ static void led(int ch, uint32_t from, uint32_t to, const char *want, const std:
 // No moment of that pattern in between (a wrong first impression counts too).
 static void never(int ch, uint32_t from, uint32_t to, const char *dont, const std::string &when) {
   bool seen = false;
-  for (uint32_t t = from; t + 2400 <= to && !seen; t += 300) seen = pattern(ch, t, t + 2400) == dont;
+  uint32_t wrap = 0u - OFFSET;  // the board's clock passes 2^32 here: one pulse of a running pattern is cut short
+  for (uint32_t t = from; t + 2400 <= to && !seen; t += 300) {
+    if (OFFSET && t < wrap + 500 && wrap < t + 2400 + 500) continue;
+    seen = pattern(ch, t, t + 2400) == dont;
+  }
   check(!seen, std::string(ch ? "B " : "A ") + when + ": never \"" + dont + "\"");
 }
 static void press(int ch) {
@@ -679,6 +685,126 @@ static std::vector<Scenario> scenarios() {
     [] {
       led(0, 5 * S, 60 * S, "3+1", "calibration next");
       led(0, 3 * MIN + 10 * S, 8 * MIN - 1, "even", "run cancelled while Bambuddy throttled: right again");
+    }});
+
+  // ---- idle setting "follows printer status" (IDLE_STATUS = 3) ----
+  // The printer is walked through the whole list of Bambuddy states.
+  all.push_back({"status-led", 14 * MIN,
+    [] {
+      simPrefs["idleled"] = "3";
+      Printer &p = printer(6);
+      printer(5).light = false;
+      p.light = true;  // the chamber light stays on all the time: it must not matter
+      at(2 * MIN, [&p] { p.state = "PREPARE"; stamp("prepare"); });
+      at(4 * MIN, [&p] { p.state = "SLICING"; stamp("slicing"); });
+      at(5 * MIN, [&p] { p.state = "RUNNING"; stamp("running"); });
+      at(7 * MIN, [&p] { p.state = "PAUSE"; stamp("pause"); });
+      at(8 * MIN, [&p] { p.state = "RUNNING"; stamp("running2"); });
+      at(10 * MIN, [&p] { p.state = "FINISH"; stamp("finish"); p.gate = true; });
+      at(11 * MIN, [&p] { p.gate = false; p.state = "IDLE"; stamp("idle"); });
+      at(12 * MIN, [&p] { p.state = "FAILED"; stamp("failed"); });
+    },
+    [] {
+      led(0, 20 * S, 110 * S, "off", "idle, chamber light on: dark");
+      led(0, 2 * MIN + 10 * S, 4 * MIN - 1, "ramp", "PREPARE: starting");
+      led(0, 4 * MIN + 10 * S, 5 * MIN - 1, "ramp", "SLICING: starting");
+      led(0, 5 * MIN + 10 * S, 7 * MIN - 1, "on", "RUNNING: steady on");
+      led(0, 7 * MIN + 10 * S, 8 * MIN - 1, "pause", "PAUSE: 1.5 s on, 0.5 s off");
+      led(0, 8 * MIN + 10 * S, 10 * MIN - 1, "on", "RUNNING again: steady on");
+      led(0, 10 * MIN + 10 * S, 11 * MIN - 1, "even", "FINISH, plate waits: plate blink wins");
+      led(0, 11 * MIN + 10 * S, 12 * MIN - 1, "off", "IDLE: dark although the chamber light is on");
+      led(0, 12 * MIN + 10 * S, 14 * MIN - 1, "off", "FAILED: dark");
+      led(1, 10 * S, 14 * MIN - 1, "off", "other button has no job: dark");
+      never(0, 2 * MIN + 10 * S, 4 * MIN, "fade", "starting is never mistaken for the calibration fade");
+    }});
+
+  // A print started with the idle setting on: the whole way through, as it
+  // happens after a press (PREPARE -> RUNNING -> FINISH).
+  all.push_back({"status-led-print", 8 * MIN,
+    [] {
+      simPrefs["idleled"] = "3";
+      Printer &p = printer(6);
+      p.queue = 1;
+      printer(5).light = false;
+      p.gate = true;
+      p.state = "FINISH";
+      at(10 * S, [] { press(0); });
+    },
+    [] {
+      uint32_t st = mark["Teil.start"];
+      led(0, 2 * S, 9 * S, "even", "plate waits");
+      check(st > 0, "the print started");
+      led(0, st + 3 * S, st + 50 * S, "ramp", "print is preparing");
+      led(0, st + 65 * S, st + 150 * S, "on", "print runs");
+    }});
+
+  // Bambu printers report RUNNING for the whole job; only stg_cur tells the
+  // start-up (homing, levelling, flow calibration, cleaning) from printing.
+  // Seen on a real print: RUNNING with stages 'Homing toolhead', 'Changing
+  // filament', 'Calibrating dynamic flow', 'Vibration compensation',
+  // 'Cleaning nozzle tip', 'Auto bed leveling', then printing.
+  all.push_back({"status-led-stages", 16 * MIN,
+    [] {
+      simPrefs["idleled"] = "3";
+      Printer &p = printer(6);
+      printer(5).light = false;
+      at(1 * MIN, [&p] { p.state = "RUNNING"; p.stage = 13; p.stageName = "Homing toolhead"; stamp("homing"); });
+      at(2 * MIN, [&p] { p.stage = 4; p.stageName = "Changing filament"; });
+      at(3 * MIN, [&p] { p.stage = 1; p.stageName = "Auto bed leveling"; });
+      at(4 * MIN, [&p] { p.stage = 0; p.stageName = "Printing"; stamp("printing"); });
+      // a filament change in a running multi-colour print is not a new start
+      at(6 * MIN, [&p] { p.stage = 4; p.stageName = "Changing filament"; stamp("swap"); });
+      at(7 * MIN, [&p] { p.stage = 0; p.stageName = "Printing"; });
+      at(8 * MIN, [&p] { p.state = "PAUSE"; p.stage = 16; p.stageName = "Paused (user)"; stamp("pause"); });
+      at(9 * MIN, [&p] { p.state = "RUNNING"; p.stage = 0; p.stageName = "Printing"; });
+      at(10 * MIN, [&p] { p.state = "FINISH"; p.stage = 255; p.stageName = ""; stamp("finish"); p.gate = true; });
+      at(11 * MIN, [&p] { p.gate = false; p.state = "IDLE"; });
+      // the next job starts over with the ramp
+      at(12 * MIN, [&p] { p.state = "RUNNING"; p.stage = 13; p.stageName = "Homing toolhead"; stamp("homing2"); });
+      at(13 * MIN, [&p] { p.stage = 0; p.stageName = "Printing"; });
+      // a printer that reports no stage at all counts as printing
+      at(14 * MIN, [&p] { p.state = "IDLE"; });
+      at(14 * MIN + 30 * S, [&p] { p.state = "RUNNING"; p.stage = 255; p.stageName = ""; });
+    },
+    [] {
+      led(0, 20 * S, 55 * S, "off", "idle: dark");
+      led(0, 1 * MIN + 10 * S, 2 * MIN - 1, "ramp", "RUNNING, homing: ramp");
+      led(0, 2 * MIN + 10 * S, 3 * MIN - 1, "ramp", "RUNNING, changing filament at the start: ramp");
+      led(0, 3 * MIN + 10 * S, 4 * MIN - 1, "ramp", "RUNNING, bed levelling: ramp");
+      led(0, 4 * MIN + 10 * S, 6 * MIN - 1, "on", "stage 0: printing, steady");
+      led(0, 6 * MIN + 10 * S, 7 * MIN - 1, "on", "filament change during the print: still steady");
+      led(0, 7 * MIN + 10 * S, 8 * MIN - 1, "on", "printing again");
+      led(0, 8 * MIN + 10 * S, 9 * MIN - 1, "pause", "PAUSE (stage 16): not the ramp");
+      led(0, 9 * MIN + 10 * S, 10 * MIN - 1, "on", "resumed: steady");
+      led(0, 11 * MIN + 10 * S, 12 * MIN - 1, "off", "idle again: dark");
+      led(0, 12 * MIN + 10 * S, 13 * MIN - 1, "ramp", "next job starts over with the ramp");
+      led(0, 13 * MIN + 10 * S, 14 * MIN - 1, "on", "next job prints");
+      led(0, 14 * MIN + 40 * S, 16 * MIN - 1, "on", "no stage reported: printing");
+      never(0, 4 * MIN + 10 * S, 6 * MIN, "ramp", "never back to the ramp once printing");
+    }});
+
+  // The other idle settings are untouched by all this.
+  all.push_back({"idle-always-on", 4 * MIN,
+    [] {
+      simPrefs["idleled"] = "1";
+      printer(5).light = false;
+      printer(6).light = false;
+      at(1 * MIN, [] { printer(6).state = "PREPARE"; });
+      at(2 * MIN, [] { printer(6).state = "PAUSE"; });
+    },
+    [] {
+      led(0, 20 * S, 3 * MIN + 50 * S, "on", "always on stays on, whatever the printer does");
+    }});
+
+  all.push_back({"idle-follow-light-unchanged", 4 * MIN,
+    [] {
+      printer(5).light = false;
+      printer(6).light = false;
+      at(1 * MIN, [] { printer(6).state = "PREPARE"; });
+      at(2 * MIN, [] { printer(6).state = "PAUSE"; });
+    },
+    [] {
+      led(0, 20 * S, 3 * MIN + 50 * S, "off", "chamber light off: dark in every state, as before");
     }});
 
   return all;

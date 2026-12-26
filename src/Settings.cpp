@@ -74,7 +74,7 @@ void Settings::load() {
   if (httpTimeoutMs < 3000) httpTimeoutMs = 3000;
   if (httpTimeoutMs > 60000) httpTimeoutMs = 60000;
   if (!validTxPower(txPower)) txPower = 34;
-  if (idleLed > IDLE_OFF) idleLed = IDLE_FOLLOW_LIGHT;
+  if (idleLed > IDLE_STATUS) idleLed = IDLE_FOLLOW_LIGHT;
   if (lang > LANG_EN) lang = LANG_DE;
   if (apTimeoutMin > 120) apTimeoutMin = 15;
   if (caliMode > 1) caliMode = 1;  // 2.2's "also auto" (2) means on
@@ -110,13 +110,23 @@ void Settings::save() {
   prefs.end();
 }
 
+bool Settings::isHttps(const String &host) {
+  String h = host;
+  h.trim();
+  h.toLowerCase();
+  return h.startsWith("https://");
+}
+
 String Settings::baseUrlFor(const String &host) {
   String h = host;
   h.trim();
-  if (h.startsWith("http://")) h = h.substring(7);
-  else if (h.startsWith("https://")) h = h.substring(8);
+  bool https = isHttps(h);
+  String lower = h;
+  lower.toLowerCase();
+  if (lower.startsWith("http://")) h = h.substring(7);
+  else if (lower.startsWith("https://")) h = h.substring(8);
   while (h.endsWith("/")) h.remove(h.length() - 1);
   if (h.endsWith("/api/v1")) h = h.substring(0, h.length() - 7);
   while (h.endsWith("/")) h.remove(h.length() - 1);
-  return "http://" + h + "/api/v1";
+  return String(https ? "https://" : "http://") + h + "/api/v1";
 }

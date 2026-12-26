@@ -2,7 +2,7 @@
 #include <Arduino.h>
 
 #define STATION_COUNT 2
-#define FW_VERSION "2.4.0"
+#define FW_VERSION "2.6.2"
 
 struct StationCfg {
   int printerId = 0;  // 0 = no printer assigned
@@ -11,7 +11,9 @@ struct StationCfg {
 };
 
 // What the LED shows while nothing special is going on.
-enum IdleLed : uint8_t { IDLE_FOLLOW_LIGHT = 0, IDLE_ON = 1, IDLE_OFF = 2 };
+// IDLE_STATUS: dark when nothing happens; the LED shows the printer's job
+// instead (starting / printing / paused), see LedLogic.h.
+enum IdleLed : uint8_t { IDLE_FOLLOW_LIGHT = 0, IDLE_ON = 1, IDLE_OFF = 2, IDLE_STATUS = 3 };
 
 // UI language. Firmware-generated messages follow it too.
 enum Lang : uint8_t { LANG_DE = 0, LANG_EN = 1 };
@@ -53,8 +55,10 @@ class Settings {
   String baseUrl() const { return baseUrlFor(host); }
 
   // Accepts "1.2.3.4:8000", "http://1.2.3.4:8000/" or a full ".../api/v1"
-  // URL and returns a clean "http://host[:port]/api/v1".
+  // URL and returns a clean "http://host[:port]/api/v1" ("https://…" when
+  // the address starts with https://).
   static String baseUrlFor(const String &host);
+  static bool isHttps(const String &host);  // address starts with https://
   // "Mein Knopf!" -> "mein-knopf"; empty -> "bambutton". RFC 1123 labels only.
   static String cleanHostname(const String &raw);
   static bool validTxPower(int v);

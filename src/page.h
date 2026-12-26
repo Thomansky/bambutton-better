@@ -34,10 +34,9 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
 .prog{margin-top:10px;font-size:13px;padding:9px;border-radius:8px;background:var(--bg);display:none}
 .prog.on{display:block}.prog:before{content:"⏳ "}
 .chk{display:flex;align-items:center;gap:8px;margin-top:12px;color:var(--ink);font-size:14px}.chk input{width:auto;margin:0}
-.badge.upd{cursor:pointer;color:var(--acc);border-color:var(--acc)}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px;background:var(--mut)}.dot.g{background:var(--ok)}.dot.r{background:var(--err)}.dot.y{background:var(--warn)}
 </style></head><body><div class="wrap">
-<h1>Bambutton <span class="badge" id="ver"></span><span class="badge upd hide" id="updBadge" onclick="openUpdate()"></span><button class="lang" id="langBtn" onclick="toggleLang()">EN</button></h1>
+<h1>Bambutton <span class="badge" id="ver"></span><button class="lang" id="langBtn" onclick="toggleLang()">EN</button></h1>
 <p class="sub" id="lead" data-t="lead_loading">Wird geladen …</p>
 <div id="offline" class="msg err" data-t="offline">Keine Antwort vom Board. Ist dein Gerät noch mit dem richtigen WLAN verbunden?</div>
 
@@ -93,7 +92,7 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
   <label data-t="lBtnB">Knopf B</label>
   <div class="row"><select id="p1"><option value="0" data-t="optNoPrinter">— kein Drucker —</option></select><button class="sec icon" onclick="ident(1)">&#128294;</button></div>
   <label data-t="lIdle">LED im Ruhezustand</label>
-  <select id="idleLed"><option value="0" data-t="optIdle0">folgt dem Kammerlicht</option><option value="1" data-t="optIdle1">immer an</option><option value="2" data-t="optIdle2">immer aus</option></select>
+  <select id="idleLed"><option value="0" data-t="optIdle0">folgt dem Kammerlicht</option><option value="1" data-t="optIdle1">immer an</option><option value="2" data-t="optIdle2">immer aus</option><option value="3" data-t="optIdle3">folgt dem Druckerstatus</option></select><small data-t="hintIdle">„Folgt dem Druckerstatus“: dunkel im Leerlauf. Während eines Jobs leuchtet die LED: Hochfahren = der Drucker bereitet vor (Aufheizen, Kalibrieren, Düse reinigen), dauerhaft an = Druck läuft, lange an, kurz aus = pausiert.</small>
   <label data-t="lCali">Kalibrierungen anzeigen</label>
   <select id="caliMode"><option value="1" data-t="optCali1">an</option><option value="0" data-t="optCali0">aus</option></select>
   <small data-t="hintCali">Zeigt Kalibrierungen, die Bambuddy laut Wartungsplan selbst startet: 3× schnell + 1× kurz blinken = der nächste Knopfdruck gibt eine Kalibrierung frei; langsames Auf- und Abfaden = sie läuft oder startet gleich von selbst. Gleichmäßiges Blinken = der nächste Knopfdruck gibt den nächsten Druck frei.</small>
@@ -125,10 +124,6 @@ details>summary::before{content:"▸ "}details[open]>summary::before{content:"�
     <button onclick="saveAll('m5')" data-t="bSaveSettings">Einstellungen speichern</button>
     <button class="sec" onclick="portal()" data-t="bPortal">Setup-Netz für 10 Minuten öffnen</button>
     <div id="m5" class="msg"></div>
-    <label data-t="lOnline">Online-Update von GitHub</label>
-    <div id="updInfo" class="msg on"></div>
-    <button id="updBtn" onclick="updAction()" data-t="bUpdCheck">Nach Updates suchen</button>
-    <small data-t="hintOnline">Holt die neueste Firmware direkt von der Bambutton-Seite auf GitHub. Installiert wird nur eine Datei, deren Prüfsumme stimmt; Einstellungen bleiben erhalten. Das Board sucht außerdem einmal am Tag von selbst und zeigt oben einen Hinweis, installiert aber nie ohne Klick.</small>
     <label data-t="lFw">Neue firmware.bin</label>
     <input id="fw" type="file" accept=".bin">
     <button class="sec" onclick="ota()" data-t="bOta">Hochladen &amp; neu starten</button>
@@ -144,20 +139,20 @@ s1:'1 · WLAN',wifiSetup:'WLAN einrichten',wifiChange:'WLAN ändern',lNet:'Netzw
 pSsid:'WLAN-Name (SSID)',lPw:'Passwort',pPw:'WLAN-Passwort (leer = offenes Netz)',lHost:'Gerätename im Netzwerk',bConnect:'Verbinden & speichern',
 linkBlind:'Ohne Test speichern und neu starten',linkForget:'WLAN-Daten löschen',
 hintWifi:'Nur 2,4-GHz-Netze. Beim Verbinden bleibt dein Handy im Setup-Netz und sieht das Ergebnis; die Verbindung kann dabei ein paar Sekunden aussetzen – einfach warten. Schließt sich die Setup-Ansicht des Handys dabei, einfach wieder öffnen: das Ergebnis steht dann hier.',
-bFinish:'Setup-Netz jetzt schließen',s2:'2 · Bambuddy',lAddr:'Adresse (IP:Port)',pAddr:'z. B. 192.168.1.50:8000',lKey:'API-Key',
+bFinish:'Setup-Netz jetzt schließen',s2:'2 · Bambuddy',lAddr:'Adresse (IP:Port oder https://Domain)',pAddr:'z. B. 192.168.1.50:8000',lKey:'API-Key',
 pKey:'API-Key (Rechte: Status lesen, Drucker steuern)',pKeySet:'gespeichert: %1… – nur zum Ändern eintragen',
 bLoad:'Testen, speichern & Drucker laden',chkApi:'Bambuddy-Abfrage aktiv',lPoll:'Abfrageintervall',
 hintApi:'Zum Eingrenzen von Störungen abschaltbar: Das Board bleibt im WLAN erreichbar, fragt aber keine Druckerdaten ab.',
 s3:'3 · Knöpfe zuordnen',lBtnA:'Knopf A',lBtnB:'Knopf B',optNoPrinter:'— kein Drucker —',lIdle:'LED im Ruhezustand',
-optIdle0:'folgt dem Kammerlicht',optIdle1:'immer an',optIdle2:'immer aus',bSave:'Speichern',
+optIdle0:'folgt dem Kammerlicht',optIdle1:'immer an',optIdle2:'immer aus',optIdle3:'folgt dem Druckerstatus',hintIdle:'„Folgt dem Druckerstatus“: dunkel im Leerlauf. Während eines Jobs leuchtet die LED: Hochfahren = der Drucker bereitet vor (Aufheizen, Kalibrieren, Düse reinigen), dauerhaft an = Druck läuft, lange an, kurz aus = pausiert.',bSave:'Speichern',
 lCali:'Kalibrierungen anzeigen',optCali1:'an',optCali0:'aus',
 hintCali:'Zeigt Kalibrierungen, die Bambuddy laut Wartungsplan selbst startet: 3× schnell + 1× kurz blinken = der nächste Knopfdruck gibt eine Kalibrierung frei; langsames Auf- und Abfaden = sie läuft oder startet gleich von selbst. Gleichmäßiges Blinken = der nächste Knopfdruck gibt den nächsten Druck frei.',
 st_stage:'%1',st_job:'Job: %1',
-st_prints:'druckt',st_paused:'pausiert',st_awaitPrint:'Platte räumen – danach startet der nächste Druck',st_awaitCali:'Platte räumen – danach startet: %1',st_awaitVision:'Vision-Encoder-Platte einlegen, dann drücken – danach startet: %1',
+st_prints:'druckt',st_starts:'startet',st_paused:'pausiert',st_awaitPrint:'Platte räumen – danach startet der nächste Druck',st_awaitCali:'Platte räumen – danach startet: %1',st_awaitVision:'Vision-Encoder-Platte einlegen, dann drücken – danach startet: %1',
 st_caliRun:'%1 läuft',st_caliSoon:'%1 startet gleich von selbst',st_caliAny:'Kalibrierung',st_caliPlanned:'Danach geplant: %1',
 ca_calibration:'Druckerkalibrierung',ca_motion_precision:'Vision-Encoder-Kalibrierung',
 cr_bed_too_warm:'wartet, bis das Druckbett unter %2 °C ist (jetzt %1 °C)',cr_bed_temp_unknown:'wartet auf die Betttemperatur',cr_fans_stopping:'Lüfter werden ausgeschaltet',cr_already_drying:'wartet auf das Ende der Filamenttrocknung',
-led:'LED: %1',led0:'aus',led1:'alle 2 s ein kurzer Blitz',led2:'langsames Auf- und Abfaden',led3:'3× schnell + 1× kurz',led4:'gleichmäßiges Blinken',led5l:'folgt dem Kammerlicht (%1)',led5on:'an',led5off:'aus',
+led:'LED: %1',led0:'aus',led1:'alle 2 s ein kurzer Blitz',led2:'langsames Auf- und Abfaden',led3:'3× schnell + 1× kurz',led4:'gleichmäßiges Blinken',led5l:'folgt dem Kammerlicht (%1)',led5on:'an',led5off:'aus',led5s:'dunkel im Leerlauf (folgt dem Druckerstatus)',led6:'Hochfahren: Drucker bereitet vor',led7:'dauerhaft an: Druck läuft',led8:'lange an, kurz aus: pausiert',
 r_cali:'Kalibrierplan',cp_2:'Dieses Bambuddy startet keine Kalibrierungen selbst – beim Freigeben gibt es nur das gleichmäßige Blinken.',cp_3:'nicht lesbar – dem Besitzer des API-Keys fehlt in Bambuddy das Recht, Wartung zu lesen.',cp_4:'gerade nicht lesbar: %1',
 hintIdent:'Die Taschenlampe lässt den passenden Knopf kurz blinken. Speichern übernimmt auch Adresse, Key und Intervall aus Schritt 2.',
 s4:'4 · Status & Diagnose',bTestA:'Knopf A jetzt testen (Platte freigeben)',bTestB:'Knopf B jetzt testen (Platte freigeben)',
@@ -168,7 +163,7 @@ lApPass:'Passwort für das Setup-Netz „Bambutton-Setup“',pApPass:'leer = off
 bSaveSettings:'Einstellungen speichern',bPortal:'Setup-Netz für 10 Minuten öffnen',
 lApTimeout:'Setup-Netz ohne Heimnetz automatisch schließen nach',optNever:'nie',
 hintApTimeout:'Gilt, wenn das Heimnetz nicht erreichbar ist. Wieder öffnen: einen Knopf 5 Sekunden halten, Knopf A beim Einschalten, hier per Schaltfläche oder per USB über die Flash-Seite. Bei bestehender Heimnetz-Verbindung schließt es ohnehin nach 90 s.',
-r_apTimedOut:'geschlossen (Zeit abgelaufen) – Knopf 5 s halten zum Öffnen',lOnline:'Online-Update von GitHub',bUpdCheck:'Nach Updates suchen',bUpdInstall:'Jetzt auf v%1 aktualisieren',hintOnline:'Holt die neueste Firmware direkt von der Bambutton-Seite auf GitHub. Installiert wird nur eine Datei, deren Prüfsumme stimmt; Einstellungen bleiben erhalten. Das Board sucht außerdem einmal am Tag von selbst und zeigt oben einen Hinweis, installiert aber nie ohne Klick.',u_idle:'Installiert: v%1. Noch nicht nach Updates gesucht.',u_checking:'Suche nach Updates …',u_current:'v%1 ist aktuell (geprüft vor %2).',u_available:'Neue Version v%1 verfügbar (installiert: v%2, Build %3).',u_downloading:'Lade v%1 … %2 % – nicht ausschalten.',u_done:'v%1 installiert – das Board startet neu. Seite in etwa 20 Sekunden neu laden.',u_failed:'Update fehlgeschlagen: %1',u_arm:'Installiert v%1 und startet neu',badgeUpd:'Update v%1',lFw:'Neue firmware.bin',bOta:'Hochladen & neu starten',bReboot:'Nur neu starten',
+r_apTimedOut:'geschlossen (Zeit abgelaufen) – Knopf 5 s halten zum Öffnen',lFw:'Neue firmware.bin',bOta:'Hochladen & neu starten',bReboot:'Nur neu starten',
 m_scan:'Suche Netzwerke …',m_scanFail:'Suche fehlgeschlagen – bitte noch einmal auf ↻ tippen.',m_scanOk:'%1 Netzwerke gefunden (nur 2,4 GHz sichtbar).',
 m_scanTesting:'Während eines Verbindungsversuchs wird nicht gesucht.',m_noBoard:'Keine Antwort vom Board.',m_pickSsid:'Bitte ein WLAN auswählen oder eintragen.',
 m_connecting:'Verbinde mit „%1“ …',m_wait:'Warte auf das Board … (die Verbindung zum Setup-Netz kann kurz aussetzen, bitte warten)',
@@ -196,20 +191,20 @@ s1:'1 · Wi-Fi',wifiSetup:'Set up Wi-Fi',wifiChange:'Change Wi-Fi',lNet:'Network
 pSsid:'Network name (SSID)',lPw:'Password',pPw:'Wi-Fi password (empty = open network)',lHost:'Device name on the network',bConnect:'Connect & save',
 linkBlind:'Save without testing and restart',linkForget:'Forget Wi-Fi',
 hintWifi:'2.4 GHz networks only. While connecting, your phone stays on the setup network and sees the result; the connection may drop for a few seconds – just wait. If the phone closes its setup view, simply reopen it: the result will be shown here.',
-bFinish:'Close setup network now',s2:'2 · Bambuddy',lAddr:'Address (IP:port)',pAddr:'e.g. 192.168.1.50:8000',lKey:'API key',
+bFinish:'Close setup network now',s2:'2 · Bambuddy',lAddr:'Address (IP:port or https://domain)',pAddr:'e.g. 192.168.1.50:8000',lKey:'API key',
 pKey:'API key (permissions: Read Status, Control Printer)',pKeySet:'stored: %1… – enter only to change it',
 bLoad:'Test, save & load printers',chkApi:'Bambuddy polling active',lPoll:'Poll interval',
 hintApi:'Can be switched off to isolate problems: the board stays reachable on Wi-Fi but does not poll printer data.',
 s3:'3 · Assign buttons',lBtnA:'Button A',lBtnB:'Button B',optNoPrinter:'— no printer —',lIdle:'LED when idle',
-optIdle0:'follows the chamber light',optIdle1:'always on',optIdle2:'always off',bSave:'Save',
+optIdle0:'follows the chamber light',optIdle1:'always on',optIdle2:'always off',optIdle3:'follows printer status',hintIdle:'“Follows printer status”: dark when idle. While a job is on the printer the LED shows it: ramping up = the printer is preparing (heating, levelling, cleaning the nozzle), steady on = printing, long on, short off = paused.',bSave:'Save',
 lCali:'Show calibrations',optCali1:'on',optCali0:'off',
 hintCali:'Shows calibrations Bambuddy starts by itself from its maintenance plan: 3× quick + 1× short = the next press releases a calibration; slow fade up and down = it runs, or starts by itself in a moment. Even blinking = the next press releases the next print.',
 st_stage:'%1',st_job:'job: %1',
-st_prints:'printing',st_paused:'paused',st_awaitPrint:'clear plate – then the next print starts',st_awaitCali:'clear plate – then starts: %1',st_awaitVision:'put in the vision encoder plate, then press – then starts: %1',
+st_prints:'printing',st_starts:'starting',st_paused:'paused',st_awaitPrint:'clear plate – then the next print starts',st_awaitCali:'clear plate – then starts: %1',st_awaitVision:'put in the vision encoder plate, then press – then starts: %1',
 st_caliRun:'%1 running',st_caliSoon:'%1 starts by itself in a moment',st_caliAny:'Calibration',st_caliPlanned:'planned next: %1',
 ca_calibration:'Printer calibration',ca_motion_precision:'Vision encoder calibration',
 cr_bed_too_warm:'waiting for the bed to fall below %2 °C (now %1 °C)',cr_bed_temp_unknown:'waiting for the bed temperature',cr_fans_stopping:'switching the fans off',cr_already_drying:'waiting for the filament drying to end',
-led:'LED: %1',led0:'off',led1:'a short blip every 2 s',led2:'slow fade up and down',led3:'3× quick + 1× short',led4:'even blinking',led5l:'follows the chamber light (%1)',led5on:'on',led5off:'off',
+led:'LED: %1',led0:'off',led1:'a short blip every 2 s',led2:'slow fade up and down',led3:'3× quick + 1× short',led4:'even blinking',led5l:'follows the chamber light (%1)',led5on:'on',led5off:'off',led5s:'dark when idle (follows printer status)',led6:'ramping up: printer is preparing',led7:'steady on: printing',led8:'long on, short off: paused',
 r_cali:'Calibration plan',cp_2:'This Bambuddy does not start calibrations by itself – releasing the plate only shows the even blinking.',cp_3:'not readable – the owner of the API key lacks the right to read maintenance in Bambuddy.',cp_4:'not readable right now: %1',
 hintIdent:'The flashlight makes the matching button blink briefly. Saving also stores address, key and interval from step 2.',
 s4:'4 · Status & diagnostics',bTestA:'Test button A now (clear plate)',bTestB:'Test button B now (clear plate)',
@@ -220,7 +215,7 @@ lApPass:'Password for the setup network “Bambutton-Setup”',pApPass:'empty = 
 bSaveSettings:'Save settings',bPortal:'Open setup network for 10 minutes',
 lApTimeout:'Close the setup network automatically after (without home network)',optNever:'never',
 hintApTimeout:'Applies while the home network is unreachable. To reopen: hold a button for 5 seconds, hold button A while powering on, use the button here, or use USB via the flash page. With the home network connected it closes after 90 s anyway.',
-r_apTimedOut:'closed (timed out) – hold a button 5 s to reopen',lOnline:'Online update from GitHub',bUpdCheck:'Check for updates',bUpdInstall:'Update to v%1 now',hintOnline:'Fetches the newest firmware straight from the Bambutton page on GitHub. Only a file whose checksum matches is installed; settings are kept. The board also checks once a day on its own and shows a hint at the top, but never installs without a click.',u_idle:'Installed: v%1. Not checked for updates yet.',u_checking:'Checking for updates …',u_current:'v%1 is up to date (checked %2 ago).',u_available:'New version v%1 available (installed: v%2, build %3).',u_downloading:'Downloading v%1 … %2 % – do not power off.',u_done:'v%1 installed – the board is restarting. Reload the page in about 20 seconds.',u_failed:'Update failed: %1',u_arm:'Installs v%1 and restarts',badgeUpd:'Update v%1',lFw:'New firmware.bin',bOta:'Upload & restart',bReboot:'Restart only',
+r_apTimedOut:'closed (timed out) – hold a button 5 s to reopen',lFw:'New firmware.bin',bOta:'Upload & restart',bReboot:'Restart only',
 m_scan:'Scanning for networks …',m_scanFail:'Scan failed – please tap ↻ again.',m_scanOk:'%1 networks found (only 2.4 GHz visible).',
 m_scanTesting:'No scanning while a connection attempt is running.',m_noBoard:'No answer from the board.',m_pickSsid:'Please choose or enter a network.',
 m_connecting:'Connecting to “%1” …',m_wait:'Waiting for the board … (the setup network may drop for a moment, please wait)',
@@ -395,39 +390,6 @@ function testClear(i){
     },0);
   }).catch(function(){msg('m4','err',T('m_noBoard'))});
 }
-var U=null,updTimer=0;
-function openUpdate(){var a=$('advDetails');a.open=true;$('updInfo').scrollIntoView({behavior:'smooth',block:'center'})}
-function renderUpdate(u){
-  if(!u)return;U=u;
-  var b=$('updBtn'),i=$('updInfo'),t,c='';
-  if(u.state==='checking'){t=T('u_checking')}
-  else if(u.state==='downloading'){t=T('u_downloading',u.latest,u.size?Math.floor(u.got*100/u.size):0)}
-  else if(u.state==='done'){t=T('u_done',u.latest);c='ok'}
-  else if(u.state==='failed'){t=T('u_failed',u.error);c='err'}
-  else if(u.state==='available'||u.newer){t=T('u_available',u.latest,u.installed,u.commit||'?');c='warn'}
-  else if(u.state==='current'){t=T('u_current',u.installed,fmtS(u.checkedAgo))}
-  else t=T('u_idle',u.installed);
-  var armLive=armed.upd&&Date.now()-armed.upd<8000&&u.newer&&u.state!=='downloading'&&u.state!=='done';
-  if(!u.newer||u.state==='downloading'||u.state==='done')armed.upd=0;
-  if(!armLive){i.className='msg on '+c;i.textContent=t}
-  var avail=u.newer&&u.state!=='downloading'&&u.state!=='done';
-  b.textContent=avail?T('bUpdInstall',u.latest):T('bUpdCheck');
-  b.className=avail?'':'sec';
-  b.disabled=u.busy||u.state==='downloading'||u.state==='done';
-  var bd=$('updBadge');
-  if(u.newer&&u.state!=='done'){bd.textContent=T('badgeUpd',u.latest);bd.classList.remove('hide')}else bd.classList.add('hide');
-  if((u.busy||u.state==='checking'||u.state==='downloading')&&!updTimer)updTimer=setTimeout(pollUpdate,1000);
-}
-function pollUpdate(){updTimer=0;J('/api/update').then(renderUpdate).catch(function(){if(U&&U.state==='done')return;updTimer=setTimeout(pollUpdate,2000)})}
-function updAction(){
-  if(U&&U.newer&&U.state!=='downloading'){
-    if(!(armed.upd&&Date.now()-armed.upd<8000)){armed.upd=Date.now();var i=$('updInfo');i.className='msg on warn';i.textContent=T('m_arm',T('u_arm',U.latest));return}
-    armed.upd=0;
-    P('/api/update/install').then(function(d){if(!d.ok){var i=$('updInfo');i.className='msg on err';i.textContent=d.error;return}pollUpdate()}).catch(function(){pollUpdate()});
-    return;
-  }
-  P('/api/update/check').then(function(d){if(!d.ok){var i=$('updInfo');i.className='msg on err';i.textContent=d.error;return}pollUpdate()}).catch(function(){pollUpdate()});
-}
 function reboot(){fetch('/api/reboot',{method:'POST'}).catch(function(){});msg('m6','ok',T('m_reboot'))}
 function ota(){
   var f=$('fw').files[0];
@@ -441,7 +403,6 @@ function ota(){
 
 function render(d){
   $('ver').textContent='v'+d.version;
-  renderUpdate(d.update);
   var n=d.net,h='';
   if(n.sta)$('lead').textContent=T('lead_sta',n.ssid,n.ip,n.hostname);
   else if(n.hasWifi)$('lead').textContent=T('lead_down',n.ssid,n.phaseText)+(n.downSec?T('lead_downSince',fmtS(n.downSec)):'');
@@ -481,13 +442,13 @@ function render(d){
       else if(s.led==2)t+='<br>'+dot('y')+'<b>'+T(s.working||!c.pending?'st_caliRun':'st_caliSoon',cn)+'</b>'+(!s.working&&why?' – '+esc(why):'');
       else if(s.led==3)t+='<br>'+dot('y')+'<b>'+T(c.action=='motion_precision'?'st_awaitVision':'st_awaitCali',cn)+'</b>';
       else if(s.led==4)t+='<br>'+dot('y')+'<b>'+T('st_awaitPrint')+'</b>';
-      else if(s.led==5&&s.online)t+=' · '+(s.working?T(s.state=='PAUSE'?'st_paused':'st_prints'):T('st_ready'));
+      else if((s.led==5||s.led>=6)&&s.online)t+=' · '+(s.working?T(s.state=='PAUSE'?'st_paused':(s.led==6?'st_starts':'st_prints')):T('st_ready'));
       if(s.led!=1&&d.apiEnabled!==false){
         if(s.stage)t+='<br>'+T('st_stage',esc(s.stage));
         if(s.job)t+='<br><small style="display:inline;margin:0">'+T('st_job',esc(s.job))+'</small>';
         if(s.led==5&&c.pending)t+='<br><small style="display:inline;margin:0">'+T('st_caliPlanned',cn)+(why?' – '+esc(why):'')+'</small>';
       }
-      t+='<br><small style="display:inline;margin:0">'+T('led',s.led==5?(d.idleLed==1?T('led5on'):(d.idleLed==2?T('led5off'):T('led5l',T(s.light?'on':'off')))):T('led'+s.led))+'</small>';
+      t+='<br><small style="display:inline;margin:0">'+T('led',s.led==5?(d.idleLed==1?T('led5on'):(d.idleLed==2?T('led5off'):(d.idleLed==3?T('led5s'):T('led5l',T(s.light?'on':'off'))))):T('led'+s.led))+'</small>';
     }
     else t=T('st_none');
     h+=row(T('r_btn',i?'B':'A'),t);

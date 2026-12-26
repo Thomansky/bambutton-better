@@ -30,7 +30,10 @@ Still included: Wi-Fi power save off, every error visible in the web UI, a singl
 
 **The easiest way:** open the flash page —
 
-### 👉 https://thomansky.github.io/bambutton-better/
+### 👉 this project's GitLab Pages site
+
+The address is under *Deploy → Pages* in the GitLab project. Do not use the upstream page
+(thomansky.github.io): it installs the original firmware without https support.
 
 Plug the board in with a data cable, click "Connect & install", done.
 Needs Chrome or Edge on a desktop (Web Serial); Firefox and Safari cannot do this.
@@ -113,7 +116,10 @@ nothing.
 | Pattern | Meaning |
 |---|---|
 | off | no printer assigned (or idle mode "always off") |
-| follows the chamber light | normal operation (switchable to "always on" / "always off") |
+| follows the chamber light | normal operation (switchable to "always on" / "always off" / "follows printer status", see below) |
+| ramps up from dark to bright (1 s), repeats | *Follows printer status* only: the printer is **preparing** (heating, homing, levelling, flow calibration, nozzle cleaning: state PREPARE or SLICING, or RUNNING with a stage other than 0) |
+| steady on | *Follows printer status* only: the printer is **printing** (RUNNING, stage 0) |
+| long on, short off (1.5 s on, 0.5 s off) | *Follows printer status* only: the print is **paused** (PAUSE) |
 | even blink (0.4 s) | plate needs clearing — the next press releases the **next print** |
 | 3× quick + 1× short | plate needs clearing — the next press releases a **calibration** |
 | slow fade up and down (3 s) | a **calibration** runs, or starts by itself in a moment; nothing to press |
@@ -122,6 +128,19 @@ nothing.
 | short flicker after a press | rejected or undeliverable (no Wi-Fi, Bambuddy unreachable, printer not waiting) |
 | short flash every 2 s | no link: no Wi-Fi or Bambuddy not answering |
 | fast blink on request from the UI | "identify" — shows which button is meant |
+
+**LED when idle** (step 3 in the web UI) has four choices: *follows the chamber light*
+(default), *always on*, *always off* and *follows printer status*. The last one keeps the LED
+**dark while nothing happens**, whatever the chamber light does, and lights it only for a job
+on the printer: ramping = preparing, steady = printing, long on / short off = paused. Bambu printers
+report RUNNING for the whole job, so the board uses the stage (`stg_cur`) as well: 0 means
+printing, anything else is start-up work. Once a job has reached stage 0, later stages (a
+filament change in a multi-colour print) no longer restart the ramp. After a job the usual
+plate patterns take over (blink until the plate is released). A job waiting in Bambuddy's queue
+does not count (no extra Bambuddy request is made).
+The other three choices behave exactly as before. All the patterns above that are not in
+this table (plate release, calibration, no link, press feedback) keep priority over the
+status patterns.
 
 **Print or calibration next?** (*Show calibrations*, step 3 in the web UI, on by default)
 
@@ -202,22 +221,21 @@ health line every 30 s (heap, RSSI, setup network, polls) and every Bambuddy err
 - *HTTP 400 on test*: not an error — the printer is not waiting for a plate clear.
 - *HTTP 429*: Bambuddy limits requests (100/min); the board automatically switches to a
   longer interval for two minutes. Raise the interval in step 2.
-- *No connection / timeout*: address as `IP:port` (e.g. `192.168.1.50:8000`), no
-  `https`, check the firewall of the Bambuddy host.
+- *No connection / timeout*: address as `IP:port` (e.g. `192.168.1.50:8000`) or
+  `https://bambuddy.example.com`, check the firewall of the Bambuddy host.
+- *TLS connection …*: `https://` works with TLS 1.3 and 1.2 (wolfSSL). The address must
+  be a domain name, and the server needs a certificate from a public CA (Mozilla list,
+  e.g. Let's Encrypt) that matches that name. Self-signed certificates, bare IP addresses
+  and `.local` names do not work over https; use `http://IP:port` for those. The message
+  names the cause: name not resolvable (DNS), no TCP connection, certificate not from a
+  public CA, name mismatch, no common TLS version. Certificate dates are not checked
+  because the board has no clock. Each https request takes about 5 s (new TLS handshake
+  every time); plain http is unaffected.
 
 ## Firmware update
 
-- **Online from GitHub (from the web UI, no cable):** *Advanced → Online update from GitHub →
-  Check for updates*. If a newer build exists, the button turns into *Update to vX now*;
-  click it, then click again within 8 s to confirm, and the board installs it and restarts. Settings are kept. The board fetches
-  the build that GitHub Actions published from `main` to GitHub Pages
-  (`firmware/version.json` and `firmware/firmware.bin`) over HTTPS, checks the certificate
-  chain and host name against the root certificates built into the firmware, and activates
-  the image only if size and SHA-256 match `version.json` — otherwise it is discarded and
-  the old firmware keeps running. The board also checks once a day by itself and shows an
-  *Update vX* hint next to the version at the top, but never installs without a click.
-  GitHub Pages caches for up to 10 minutes, so a build pushed just now may take a moment to
-  show up.
+There is no online update in this firmware: the board never downloads firmware by itself.
+
 - **Via the UI:** upload a new `firmware.bin` (Advanced), the board restarts. Wrong files
   (bootloader.bin, partitions.bin) are rejected.
 - **Via the browser:** install again from the flash page. Settings survive when "Erase"
@@ -231,10 +249,12 @@ pio run                 # builds .pio/build/esp32-c3-super-mini/firmware.bin
 pio device monitor      # serial output, 115200 baud
 ```
 
-GitHub Actions builds the firmware on every push to `main`, on pull requests and on tags
-(`v*`); binaries are attached to every tag as a release and the flash page is published
-from `main` to GitHub Pages.
+GitLab CI (`.gitlab-ci.yml`) builds and tests the firmware on every push. On the default
+branch it publishes the flash page with the firmware to GitLab Pages. Every pipeline also
+keeps the files as a downloadable artifact (90 days). The runner needs Docker; Pages must
+be served over https, because browsers allow Web Serial only there.
 
 ## License
 
-MIT
+GPL-2.0-or-later (see `LICENSE`). The firmware links wolfSSL, which is licensed under
+GPL-2.0; earlier versions of Bambutton (up to v2.4.0) were MIT.

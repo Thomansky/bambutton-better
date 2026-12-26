@@ -2,6 +2,8 @@
 #include "Settings.h"
 #include <HTTPClient.h>
 #include <WiFi.h>
+#include "TlsClient.h"
+#include <memory>
 #include <ESPmDNS.h>
 
 Bambuddy bambuddy;
@@ -89,11 +91,25 @@ ApiResult Bambuddy::request(bool post, const String &path, String *bodyOut,
     return r;
   }
 
-  String base = Settings::baseUrlFor(host);           // http://host:port/api/v1
-  String hostPort = base.substring(7, base.length() - 7);
-  String url = "http://" + resolveHost(hostPort) + "/api/v1" + path;
+  String base = Settings::baseUrlFor(host);           // http(s)://host:port/api/v1
+  bool https = Settings::isHttps(host);
+  size_t schemeLen = https ? 8 : 7;
+  String hostPort = base.substring(schemeLen, base.length() - 7);
+  // https: keep the name. The certificate is checked against it, and SNI needs
+  // it, so it must not be swapped for an mDNS-resolved IP.
+  String url = String(https ? "https://" : "http://") + (https ? hostPort : resolveHost(hostPort)) + "/api/v1" + path;
 
-  WiFiClient client;
+  // https: wolfSSL (TLS 1.3/1.2), public CAs only. Chain and host name are
+  // verified; dates are not, because the board has no clock.
+  std::unique_ptr<WiFiClient> clientPtr;
+  TlsClient *tls = nullptr;
+  if (https) {
+    tls = new TlsClient();
+    clientPtr.reset(tls);
+  } else {
+    clientPtr.reset(new WiFiClient());
+  }
+  WiFiClient &client = *clientPtr;
   HTTPClient http;
   http.setConnectTimeout(5000);
   http.setTimeout(timeoutMs);
@@ -175,8 +191,8 @@ ApiResult Bambuddy::request(bool post, const String &path, String *bodyOut,
         case 308:
           r.error = String(tr("Weiterleitung (HTTP ", "Redirect (HTTP ")) + String(code) + tr(") nach ", ") to ") +
                     http.header("Location") +
-                    tr(". Adresse prüfen: IP:Port von Bambuddy direkt, ohne https oder Proxy.",
-                       ". Check the address: Bambuddy's IP:port directly, without https or a proxy.");
+                    tr(". Adresse prüfen: Bambuddy direkt ansprechen (IP:Port oder die https-Adresse ohne Pfad).",
+                       ". Check the address: use Bambuddy directly (IP:port, or the https address without a path).");
           break;
         case 404:
           r.error = String(tr("Nicht gefunden (HTTP 404): Adresse oder Drucker-ID prüfen. ",
@@ -195,7 +211,13 @@ ApiResult Bambuddy::request(bool post, const String &path, String *bodyOut,
     }
   } else {
     String why = HTTPClient::errorToString(code);
-    if (code == HTTPC_ERROR_CONNECTION_REFUSED)
+    if (https && code == HTTPC_ERROR_CONNECTION_REFUSED && hostPort.indexOf(".local") >= 0)
+      r.error = tr("https mit .local-Name nicht möglich: Zertifikat und Namensauflösung passen nicht. Domainname oder http://IP:Port verwenden.",
+                   "https with a .local name is not supported: certificate and name resolution do not match. Use a real domain name or http://IP:port.");
+    else if (tls && code == HTTPC_ERROR_CONNECTION_REFUSED && tls->lastError().length())
+      // The TLS client says exactly what failed (TCP, certificate, version …).
+      r.error = String(tr("TLS-Verbindung zu ", "TLS connection to ")) + hostPort + ": " + tls->lastError();
+    else if (code == HTTPC_ERROR_CONNECTION_REFUSED)
       r.error = String(tr("Keine Verbindung zu ", "Cannot reach ")) + hostPort +
                 tr(" (abgelehnt oder nicht erreichbar): Adresse, Port und Firewall prüfen",
                    " (refused or unreachable): check address, port and firewall");

@@ -25,7 +25,6 @@
 #include "Bambuddy.h"
 #include "Station.h"
 #include "Improv.h"
-#include "OnlineUpdate.h"
 #include "page.h"
 
 WebServer server(80);
@@ -175,6 +174,10 @@ struct View {
   bool lost = false;       // … but not to the last few polls
   bool connected = false;
   bool working = false;
+  uint8_t phase = PHASE_NONE;  // preparing, running or paused (JobPhase)
+  bool printed = false;    // the stage has been "printing" (0) in this job, see phaseOf()
+  String lastState;        // for the log: what Bambuddy reported last
+  int lastStage = -2;
   uint32_t turnedAt = 0;   // when "working" last changed
   bool gate = false;       // Bambuddy waits for "plate cleared"
   bool caliJob = false;    // the job is a calibration of the printer's own
@@ -209,10 +212,12 @@ static LedMode applyLed(int i) {
   LedInput in;
   in.assigned = st.active;
   in.showCali = settings.caliMode > 0;
+  in.showPrint = settings.idleLed == IDLE_STATUS;
   if (!pollingOff) {
     in.link = v.valid && !v.lost && v.printerId == st.printerId;
     in.connected = v.connected;
     in.working = v.working;
+    in.phase = v.phase;
     in.gate = v.gate;
     in.caliJob = v.caliJob;
     in.plan.pending = v.cali.pending;
@@ -231,7 +236,8 @@ static LedMode applyLed(int i) {
   LedMode m = decideLed(in);
   if (m != st.mode) {
     static const char *const names[] = {"aus", "keine Verbindung", "Kalibrierung", "Platte -> Kalibrierung",
-                                        "Platte -> Druck", "Ruhe"};
+                                        "Platte -> Druck", "Ruhe",
+                                        "Druck startet", "Druck läuft", "Druck pausiert"};
     Serial.printf("[led] Knopf %s: %s\n", stationName(i), names[m]);
     st.mode = m;
   }
@@ -379,6 +385,13 @@ static void pollStation(int i) {
     v.lost = false;
     v.connected = ps.connected;
     v.working = working;
+    v.phase = phaseOf(working ? ps.state.c_str() : "", ps.stgCur, v.printed);
+    if (ps.state != v.lastState || ps.stgCur != v.lastStage) {
+      Serial.printf("[bambuddy] Knopf %s: Status %s, Stufe %d (%s)\n", stationName(i), ps.state.c_str(), ps.stgCur,
+                    ps.stgName.c_str());
+      v.lastState = ps.state;
+      v.lastStage = ps.stgCur;
+    }
     v.gate = ps.awaitingPlateClear;
     v.caliJob = working && isCalibrationJob(ps.gcodeFile.c_str(), ps.subtaskName.c_str());
     st.chamberLight = ps.connected && ps.chamberLight;
@@ -685,8 +698,6 @@ static void handleStatus() {
   doc["heap"] = ESP.getFreeHeap();
   JsonObject n = doc["net"].to<JsonObject>();
   net.fillStatus(n);
-  JsonObject up = doc["update"].to<JsonObject>();
-  onlineUpdate.fillStatus(up);
   settings.lock();
   doc["host"] = settings.host;
   doc["hasKey"] = settings.apiKey.length() > 0;
@@ -933,11 +944,6 @@ static void handlePrinters() {
     sendError(tr("Bitte Bambuddy-Adresse und API-Key eintragen", "Please enter the Bambuddy address and API key"));
     return;
   }
-  if (h.startsWith("https://")) {
-    sendError(tr("https wird nicht unterstützt — bitte die Adresse als IP:Port (http) angeben",
-                 "https is not supported — please enter the address as IP:port (http)"));
-    return;
-  }
   if (!net.staConnected()) {
     sendError(tr("Kein WLAN — Bambuddy kann erst nach der WLAN-Verbindung erreicht werden",
                  "No Wi-Fi — Bambuddy can only be reached once the Wi-Fi connection is up"));
@@ -1011,11 +1017,6 @@ static void handleSave() {
   }
   String h = in["host"] | "";
   h.trim();
-  if (h.startsWith("https://")) {
-    sendError(tr("https wird nicht unterstützt — bitte die Adresse als IP:Port (http) angeben",
-                 "https is not supported — please enter the address as IP:port (http)"));
-    return;
-  }
   String k = in["key"] | "";
   String keyErr;
   if (!cleanKey(k, keyErr)) {
@@ -1046,7 +1047,7 @@ static void handleSave() {
   }
   if (!in["idleLed"].isNull()) {
     int m = in["idleLed"] | 0;
-    settings.idleLed = (m < 0 || m > IDLE_OFF) ? IDLE_FOLLOW_LIGHT : (uint8_t)m;
+    settings.idleLed = (m < 0 || m > IDLE_STATUS) ? IDLE_FOLLOW_LIGHT : (uint8_t)m;
   }
   if (!in["lang"].isNull()) {
     int l = in["lang"] | 0;
@@ -1129,43 +1130,6 @@ static void handleTestClear() {
   sendJson(out);
 }
 
-static void handleUpdateState() {
-  JsonDocument doc;
-  JsonObject o = doc.to<JsonObject>();
-  onlineUpdate.fillStatus(o);
-  sendJson(doc);
-}
-
-static void handleUpdateCheck() {
-  if (!net.staConnected()) {
-    sendError(tr("Kein WLAN — ein Online-Update braucht die Heimnetz-Verbindung.",
-                 "No Wi-Fi — an online update needs the home network connection."));
-    return;
-  }
-  if (!onlineUpdate.startCheck()) {
-    sendError(tr("Es läuft bereits eine Prüfung oder ein Update.", "A check or an update is already running."));
-    return;
-  }
-  JsonDocument out;
-  out["ok"] = true;
-  sendJson(out);
-}
-
-static void handleUpdateInstall() {
-  if (Update.isRunning()) {
-    sendError(tr("Es läuft gerade ein Upload über den Browser.", "A browser upload is running right now."));
-    return;
-  }
-  if (!onlineUpdate.startInstall()) {
-    sendError(tr("Keine neuere Version bekannt — bitte zuerst nach Updates suchen.",
-                 "No newer version known — please check for updates first."));
-    return;
-  }
-  JsonDocument out;
-  out["ok"] = true;
-  sendJson(out);
-}
-
 static void handleReboot() {
   JsonDocument out;
   out["ok"] = true;
@@ -1192,10 +1156,6 @@ static void handleOtaUpload() {
   if (up.status == UPLOAD_FILE_START) {
     otaError = "";
     otaOwned = false;
-    if (onlineUpdate.running()) {
-      otaError = tr("Es läuft gerade ein Online-Update.", "An online update is running right now.");
-      return;
-    }
     Serial.printf("OTA start: %s\n", up.filename.c_str());
     otaOwned = Update.begin(UPDATE_SIZE_UNKNOWN);
     if (!otaOwned)
@@ -1249,9 +1209,6 @@ static void setupRoutes() {
   server.on("/api/identify", HTTP_POST, handleIdentify);
   server.on("/api/testclear", HTTP_POST, handleTestClear);
   server.on("/api/reboot", HTTP_POST, handleReboot);
-  server.on("/api/update", HTTP_GET, handleUpdateState);
-  server.on("/api/update/check", HTTP_POST, handleUpdateCheck);
-  server.on("/api/update/install", HTTP_POST, handleUpdateInstall);
   server.on("/api/ota", HTTP_POST, handleOtaDone, handleOtaUpload);
   server.onNotFound(handleNotFound);
 }
@@ -1287,7 +1244,6 @@ void setup() {
   setupRoutes();
   server.begin();
   improv.begin(Serial);  // Wi-Fi provisioning over USB from the flash page
-  onlineUpdate.begin();
 
   hbLoop = hbWorker = millis();
   // 12 KB: the 8 KB original was tight once Bambuddy responses got parsed.
@@ -1299,8 +1255,6 @@ void loop() {
   server.handleClient();
   net.loop();
   improv.loop();
-  onlineUpdate.loop(net.staConnected());
-  if (onlineUpdate.rebootDue()) scheduleReboot(2000);  // let the page see "done" first
 
   uint32_t now = millis();
   hbLoop = now;

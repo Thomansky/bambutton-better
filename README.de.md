@@ -30,7 +30,10 @@ Weiterhin dabei: WLAN-Stromsparmodus aus, alle Fehler in der Weboberfläche, ein
 
 **Der einfachste Weg:** die Flash-Seite öffnen —
 
-### 👉 https://thomansky.github.io/bambutton-better/
+### 👉 die GitLab-Pages-Seite dieses Projekts
+
+Die Adresse steht im GitLab-Projekt unter *Deploy → Pages*. Nicht die Original-Seite
+(thomansky.github.io) verwenden: Sie installiert die ursprüngliche Firmware ohne https.
 
 Board per Datenkabel anstecken, „Verbinden & installieren“ klicken, fertig.
 Chrome oder Edge am Desktop nötig (Web Serial); Firefox und Safari können das nicht.
@@ -116,7 +119,10 @@ Alles dazwischen bewirkt nichts.
 | Muster | Bedeutung |
 |---|---|
 | aus | kein Drucker zugeordnet (oder Ruhezustand „immer aus“) |
-| folgt dem Kammerlicht | Normalbetrieb (umstellbar auf „immer an“ / „immer aus“) |
+| folgt dem Kammerlicht | Normalbetrieb (umstellbar auf „immer an“ / „immer aus“ / „folgt dem Druckerstatus“, siehe unten) |
+| fährt in 1 s von dunkel auf hell hoch, wiederholt | nur bei *Folgt dem Druckerstatus*: der Drucker **bereitet vor** (Aufheizen, Referenzfahrt, Bettnivellierung, Flusskalibrierung, Düse reinigen: Status PREPARE oder SLICING, oder RUNNING mit einer Stufe ungleich 0) |
+| dauerhaft an | nur bei *Folgt dem Druckerstatus*: der Drucker **druckt** (RUNNING, Stufe 0) |
+| lange an, kurz aus (1,5 s an, 0,5 s aus) | nur bei *Folgt dem Druckerstatus*: der Druck ist **pausiert** (PAUSE) |
 | gleichmäßiges Blinken (0,4 s) | Platte räumen — der nächste Knopfdruck gibt den **nächsten Druck** frei |
 | 3× schnell + 1× kurz | Platte räumen — der nächste Knopfdruck gibt eine **Kalibrierung** frei |
 | langsames Auf- und Abfaden (3 s) | eine **Kalibrierung** läuft oder startet gleich von selbst; nichts zu drücken |
@@ -125,6 +131,20 @@ Alles dazwischen bewirkt nichts.
 | kurzes Flackern nach dem Druck | Freigabe abgelehnt oder nicht zustellbar (kein WLAN, Bambuddy nicht erreichbar, Drucker wartet nicht) |
 | kurzer Blitz alle 2 s | keine Verbindung: kein WLAN oder Bambuddy antwortet nicht |
 | schnelles Blinken auf Knopfdruck in der Oberfläche | „Identify“ — zeigt, welcher Knopf gemeint ist |
+
+**LED im Ruhezustand** (Schritt 3 der Weboberfläche) hat vier Möglichkeiten: *folgt dem
+Kammerlicht* (Standard), *immer an*, *immer aus* und *folgt dem Druckerstatus*. Die letzte
+hält die LED **dunkel, solange nichts passiert**, egal was das Kammerlicht tut, und leuchtet
+nur für einen Job auf dem Drucker: Hochfahren = bereitet vor, dauerhaft = druckt, lange an / kurz aus
+= pausiert. Bambu-Drucker melden den ganzen Job über RUNNING, deshalb nutzt das Board
+zusätzlich die Stufe (`stg_cur`): 0 heißt Drucken, alles andere ist Start-Arbeit. Hat ein Job
+einmal Stufe 0 erreicht, lösen spätere Stufen (Filamentwechsel bei mehrfarbigen Drucken) das
+Hochfahren nicht erneut aus. Nach einem Job übernehmen die gewohnten Platten-Muster (Blinken,
+bis die Platte freigegeben ist). Ein Job, der in der Bambuddy-Warteschlange wartet, zählt nicht
+(es gibt keine zusätzliche Bambuddy-Anfrage). Die
+anderen drei Möglichkeiten verhalten sich unverändert. Alle Muster, die nicht in dieser Tabelle
+mit „nur bei Folgt dem Druckerstatus“ stehen (Plattenfreigabe, Kalibrierung, keine
+Verbindung, Rückmeldung nach dem Druck), haben Vorrang vor den Status-Mustern.
 
 **Kommt ein Druck oder eine Kalibrierung?** (*Kalibrierungen anzeigen*, Schritt 3 der
 Weboberfläche, standardmäßig an)
@@ -211,22 +231,22 @@ Bambuddy-Fehler.
 - *HTTP 429*: Bambuddy begrenzt Abfragen (100/min); das Board schaltet automatisch für
   zwei Minuten auf ein längeres Intervall. Intervall in Schritt 2 erhöhen.
 - *Keine Verbindung / Zeitüberschreitung*: Adresse als `IP:Port` (z. B.
-  `192.168.1.50:8000`), kein `https`, Firewall des Bambuddy-Rechners prüfen.
+  `192.168.1.50:8000`) oder `https://bambuddy.example.com`, Firewall des
+  Bambuddy-Rechners prüfen.
+- *TLS-Verbindung …*: `https://` funktioniert mit TLS 1.3 und 1.2 (wolfSSL). Die Adresse
+  muss ein Domainname sein, und der Server braucht ein Zertifikat einer öffentlichen CA
+  (Mozilla-Liste, z. B. Let's Encrypt), das zu diesem Namen passt. Selbstsignierte
+  Zertifikate, reine IP-Adressen und `.local`-Namen gehen über https nicht; dafür
+  `http://IP:Port` verwenden. Die Meldung nennt die Ursache: Name nicht auflösbar (DNS),
+  keine TCP-Verbindung, Zertifikat nicht von einer öffentlichen CA, Name passt nicht,
+  keine gemeinsame TLS-Version. Das Ablaufdatum wird nicht geprüft, weil das Board keine
+  Uhr hat. Jede https-Anfrage dauert etwa 5 s (jedes Mal ein neuer TLS-Aufbau); http ist
+  davon nicht betroffen.
 
 ## Firmware-Update
 
-- **Online von GitHub (über die Weboberfläche, ohne Kabel):** *Erweitert → Online-Update von
-  GitHub → Nach Updates suchen*. Gibt es einen neueren Build, wird daraus *Jetzt auf vX
-  aktualisieren*; anklicken und innerhalb von 8 s ein zweites Mal zur Bestätigung klicken,
-  dann installiert das Board den Build und startet neu. Einstellungen
-  bleiben erhalten. Das Board holt den Build, den GitHub Actions von `main` auf GitHub Pages
-  veröffentlicht (`firmware/version.json` und `firmware/firmware.bin`), über HTTPS, prüft
-  Zertifikatskette und Hostnamen gegen die in der Firmware hinterlegten Wurzelzertifikate
-  und aktiviert das Image nur, wenn Größe und SHA-256 zu `version.json` passen — sonst wird
-  es verworfen und die alte Firmware läuft weiter. Einmal am Tag sucht das Board auch von
-  selbst und zeigt oben neben der Version einen Hinweis *Update vX*, installiert aber nie
-  ohne Klick. GitHub Pages puffert bis zu 10 Minuten; ein gerade gepushter Build erscheint
-  deshalb eventuell erst etwas später.
+Diese Firmware hat kein Online-Update: Das Board lädt nie selbst Firmware herunter.
+
 - **Über die Oberfläche:** neue `firmware.bin` hochladen (Erweitert), das Board startet
   neu. Falsche Dateien (bootloader.bin, partitions.bin) werden abgewiesen.
 - **Über den Browser:** erneut über die Flash-Seite installieren. Einstellungen bleiben
@@ -240,10 +260,13 @@ pio run                 # baut .pio/build/esp32-c3-super-mini/firmware.bin
 pio device monitor      # serielle Ausgabe, 115200 Baud
 ```
 
-GitHub Actions baut die Firmware bei jedem Push auf `main`, bei Pull Requests und bei
-Tags (`v*`); die Binärdateien werden an jeden Tag als Release angehängt und die
-Flash-Seite wird von `main` auf GitHub Pages veröffentlicht.
+GitLab CI (`.gitlab-ci.yml`) baut und testet die Firmware bei jedem Push. Auf dem
+Standard-Branch veröffentlicht sie die Flash-Seite mit der Firmware auf GitLab Pages. Jede
+Pipeline hebt die Dateien außerdem als Artefakt zum Herunterladen auf (90 Tage). Der
+Runner braucht Docker; Pages muss über https laufen, weil Browser Web Serial nur dort
+erlauben.
 
 ## Lizenz
 
-MIT
+GPL-2.0-or-later (siehe `LICENSE`). Die Firmware bindet wolfSSL ein, das unter GPL-2.0
+steht; frühere Versionen von Bambutton (bis v2.4.0) standen unter MIT.

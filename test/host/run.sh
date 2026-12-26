@@ -9,7 +9,7 @@ SRC=${SRC:-$root/src}
 AJ=${AJ:-$root/.pio/libdeps/esp32-c3-super-mini/ArduinoJson/src}
 OUT=${OUT:-${TMPDIR:-/tmp}/bambutton-sim}
 mkdir -p "$OUT"
-flags="-std=gnu++17 -O1 -w -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=1 -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -I$here/stubs -I$AJ"
+flags="-DBAMBUTTON_HOST_SIM -std=gnu++17 -O1 -w -DARDUINOJSON_ENABLE_ARDUINO_STRING=1 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=1 -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -I$here/stubs -I$AJ"
 pids=""
 for f in "$SRC/main.cpp" "$SRC/Station.cpp" "$SRC/Bambuddy.cpp" "$SRC/Settings.cpp" "$here/sim.cpp"; do
   g++ $flags -c "$f" -o "$OUT/$(basename "$f" .cpp).o" &
